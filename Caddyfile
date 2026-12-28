@@ -1,0 +1,22 @@
+# The web server for the tracker on Vercel (see Dockerfile.vercel).
+{
+	admin off
+	auto_https off
+	skip_install_trust
+	frankenphp {
+		num_threads 8
+		max_threads 16
+	}
+}
+
+:{$PORT:80} {
+	root /app/public
+	encode zstd gzip
+
+	# Styles and scripts: Vercel keeps a copy near the visitor until the next deployment,
+	# and the browser checks for a newer one every time.
+	@assets path /assets/* /favicon.svg /favicon.ico
+	header @assets Cache-Control "public, max-age=0, s-maxage=31536000, must-revalidate"
+
+	php_server
+}

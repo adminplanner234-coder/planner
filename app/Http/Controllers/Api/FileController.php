@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Proof files attached to reports. Files are kept in storage/app/private/proofs.
+ * Proof files attached to reports. Files are kept in storage/app/private/proofs, or in Supabase Storage
+ * when TRACKER_PROOF_DISK=supabase.
  */
 class FileController extends Controller
 {
@@ -58,7 +59,10 @@ class FileController extends Controller
             throw new TrackerException("{$name} can't be attached. Use a PDF, image, Word, Excel, CSV or text file.");
         }
         $id = $this->tracker->newId('f');
-        $path = $file->storeAs('proofs', $id.'.'.$extension, 'local');
+        $path = $file->storeAs('proofs', $id.'.'.$extension, config('tracker.proof_disk'));
+        if ($path === false) {
+            throw new TrackerException("{$name} could not be saved. Try again.");
+        }
         $proof = ProofFile::create([
             'id' => $id,
             'user_id' => $request->user()->id,
@@ -86,11 +90,12 @@ class FileController extends Controller
         $proof = ProofFile::find($id);
         $user = $request->user();
         $allowed = $proof && ($user->isAdmin() || $proof->user_id === $user->id);
-        if (! $allowed || ! Storage::disk('local')->exists($proof->path)) {
+        $disk = Storage::disk(config('tracker.proof_disk'));
+        if (! $allowed || ! $disk->exists($proof->path)) {
             return response()->json(['message' => 'That file no longer exists.'], 404);
         }
 
-        return Storage::disk('local')->response($proof->path, $proof->name, [
+        return $disk->response($proof->path, $proof->name, [
             'Content-Type' => self::TYPES[strtolower(pathinfo($proof->path, PATHINFO_EXTENSION))] ?? 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => 'sandbox',

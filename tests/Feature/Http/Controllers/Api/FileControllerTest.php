@@ -31,6 +31,35 @@ class FileControllerTest extends TestCase
         Storage::disk('local')->assertExists($proof->path);
     }
 
+    public function test_files_are_kept_on_the_disk_chosen_in_the_settings(): void
+    {
+        config(['tracker.proof_disk' => 'supabase']);
+        Storage::fake('local');
+        Storage::fake('supabase');
+        $employee = User::factory()->create();
+
+        $id = $this->actingAs($employee)->post(route('api.files.store'), [
+            'file' => UploadedFile::fake()->createWithContent('notes.txt', 'Signed memo'),
+        ], ['Accept' => 'application/json'])->assertOk()->json('id');
+
+        $path = ProofFile::query()->findOrFail($id)->path;
+        Storage::disk('supabase')->assertExists($path);
+        Storage::disk('local')->assertMissing($path);
+        $this->get(route('api.files.show', $id))->assertOk()->assertStreamedContent('Signed memo');
+    }
+
+    public function test_file_that_could_not_be_saved_returns_422_and_is_not_listed(): void
+    {
+        Storage::shouldReceive('disk->putFileAs')->andReturnFalse();
+
+        $this->actingAs(User::factory()->create())->post(route('api.files.store'), [
+            'file' => UploadedFile::fake()->create('memo.pdf', 5, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable()
+            ->assertJsonPath('message', 'memo.pdf could not be saved. Try again.');
+
+        $this->assertDatabaseCount('proof_files', 0);
+    }
+
     public function test_file_type_outside_the_list_returns_422(): void
     {
         Storage::fake('local');

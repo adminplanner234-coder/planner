@@ -230,6 +230,39 @@ ug ang sunod nga save ang mo-apas sa tanan (o padagana pag-usab ang command). An
 - One way ra: ang usbon diretso sa Supabase kay mapulihan sa data sa MySQL sa sunod nga kopya.
 - Dili makopya ang sessions ug cache, ug ang proof files mismo (naa ra sa `storage/app/private/proofs`; ang ilang listahan ra ang makopya).
 - Para i-off, blangkoha ang `SUPABASE_DB_HOST`.
+- Kung online na ang system (tan-awa sa ubos), **kinahanglan naka-off na ni**, kay ang Supabase na ang tinuod nga data.
+  Mo-balibad sad ang system sa pagkopya kung naay naggamit sa online.
+
+### I-online ang system: Vercel
+
+Sa Vercel, ang **Supabase** ang main database ug ang proof files naa sa **Supabase Storage** (hangtod 4 MB kada file).
+Ang system sa imong computer kay naa gihapon sa MySQL ug lahi na ang data.
+
+1. I-push ang code sa GitHub, dayon sa <https://vercel.com/new> i-import ang repository. Ang `Dockerfile.vercel` ug
+   `vercel.json` na ang bahala sa tanang build settings, busa walay usbon didto.
+2. Sa Supabase, **Storage > S3**, himo ug access key. Himo sad ug **private** nga bucket nga `tracker`.
+3. Sa Vercel, **Environment Variables**, ibutang ni (ayaw gyud ibutang sa GitHub):
+
+```ini
+APP_KEY=                      # himoa: php artisan key:generate --show
+SUPABASE_DB_HOST=             # parehas sa Session pooler
+SUPABASE_DB_USERNAME=
+SUPABASE_DB_PASSWORD=
+SUPABASE_STORAGE_ENDPOINT=https://abcdefghijklmnop.storage.supabase.co/storage/v1/s3
+SUPABASE_STORAGE_KEY=
+SUPABASE_STORAGE_SECRET=
+MAIL_MAILER=smtp              # ug ang ubang MAIL_ settings nga parehas sa .env
+TRACKER_DEMO_TODAY=           # blangko = ang tinuod nga petsa karon
+```
+
+4. I-click ang **Deploy**. Kada push sa `main`, mo-deploy ug usab ang Vercel.
+
+- Kung mag-usab ug environment variable, i-**Redeploy** para mo-epekto.
+- Kung naay bag-o nga migration, padagana una ni ayha i-push ang code:
+  `SUPABASE_DB_HOST=ang-host php artisan migrate --database=supabase`
+  Kung naay bag-o nga table, i-on ang **RLS** niini sa Supabase para dili siya mabasa sa publiko.
+- Ang errors sa online makita sa Vercel: **Logs**.
+- Ang `regions` sa `vercel.json` (`dub1`, Ireland) kay duol sa Supabase database. Usba kung lahi ang region sa imoha.
 
 ### Gidak-on sa system (fonts ug UI)
 

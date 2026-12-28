@@ -17,6 +17,8 @@ use RuntimeException;
  *
  * The copy only goes one way. Every run replaces what's on Supabase with what's in the main database, in
  * one transaction, so Supabase shows either the old copy or the whole new one.
+ *
+ * Once the online tracker runs on Supabase, that one has the real data, and copying is refused.
  */
 class SupabaseCopy
 {
@@ -58,6 +60,9 @@ class SupabaseCopy
 
             Artisan::call('migrate', ['--database' => self::CONNECTION, '--force' => true]);
             $supabase = DB::connection(self::CONNECTION);
+            if ($supabase->table('sessions')->exists()) {
+                throw new RuntimeException('People are using the online tracker, which saves on Supabase. Copying would erase their changes, so nothing was copied.');
+            }
             $this->closePublicAccess($supabase);
             try {
                 return $supabase->transaction(fn () => $this->replace($supabase, $rows));

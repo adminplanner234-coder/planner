@@ -65,6 +65,22 @@ class CopyToSupabaseTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $user->id], 'supabase');
     }
 
+    public function test_does_not_overwrite_supabase_once_the_online_tracker_uses_it(): void
+    {
+        $this->useSecondDatabase();
+        $user = User::factory()->create(['name' => 'Lea Ramos']);
+        $this->artisan('tracker:copy-to-supabase')->assertSuccessful();
+        $supabase = DB::connection('supabase');
+        $supabase->table('sessions')->insert(['id' => 'online', 'payload' => '', 'last_activity' => now()->timestamp]);
+        $supabase->table('users')->update(['name' => 'Lea Reyes']);
+
+        $this->artisan('tracker:copy-to-supabase')
+            ->expectsOutputToContain('Copying would erase their changes')
+            ->assertFailed();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => 'Lea Reyes'], 'supabase');
+    }
+
     public function test_says_what_is_missing_when_supabase_is_not_set_up(): void
     {
         $this->artisan('tracker:copy-to-supabase')

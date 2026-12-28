@@ -60,6 +60,22 @@ return [
             'report' => false,
         ],
 
+        // Supabase Storage, for the proof files of the online tracker. It works like S3.
+        'supabase' => [
+            'driver' => 's3',
+            'key' => env('SUPABASE_STORAGE_KEY'),
+            'secret' => env('SUPABASE_STORAGE_SECRET'),
+            'region' => env('SUPABASE_STORAGE_REGION', 'eu-west-1'),
+            'bucket' => env('SUPABASE_STORAGE_BUCKET', 'tracker'),
+            'endpoint' => env('SUPABASE_STORAGE_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            // Supabase doesn't support the extra checksums the S3 client adds by default.
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
+            'throw' => false,
+            'report' => true,
+        ],
+
     ],
 
     /*

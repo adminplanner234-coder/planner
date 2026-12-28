@@ -33,8 +33,13 @@ return [
     // Password for every demo account created by the seeder.
     'demo_password' => 'demo1234',
 
+    // Where proof files are kept (a disk in config/filesystems.php): "local" is this computer,
+    // "supabase" is Supabase Storage.
+    'proof_disk' => env('TRACKER_PROOF_DISK', 'local'),
+
     // Proof files: largest upload in megabytes and longest description.
-    'max_file_mb' => 10,
+    // Vercel refuses anything over 4.5 MB, so it's 4 there (set in Dockerfile.vercel).
+    'max_file_mb' => (int) env('TRACKER_MAX_FILE_MB', 10),
     'max_file_description' => 200,
 
     // Division codes from the Excel template.

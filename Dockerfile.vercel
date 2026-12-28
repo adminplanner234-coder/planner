@@ -1,0 +1,45 @@
+# Builds the tracker for Vercel, which finds this file by itself on every push.
+# Secrets (keys and passwords) don't belong here. Enter them in Vercel:
+# Settings > Environment Variables.
+
+FROM dunglas/frankenphp:1-php8.4-alpine AS base
+WORKDIR /app
+RUN install-php-extensions pdo_pgsql \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && printf '%s\n' \
+        'expose_php = Off' \
+        'upload_max_filesize = 5M' \
+        'post_max_size = 6M' \
+        'opcache.validate_timestamps = 0' \
+        > "$PHP_INI_DIR/conf.d/zz-tracker.ini"
+
+FROM base AS build
+RUN apk add --no-cache unzip
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-dist
+COPY . .
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+    && composer dump-autoload --no-dev --optimize --no-interaction \
+    && php artisan route:cache \
+    && php artisan view:cache
+
+FROM base
+COPY --from=build /app /app
+
+ENV APP_NAME="Action Plan Tracker" \
+    APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr \
+    LOG_LEVEL=warning \
+    DB_CONNECTION=supabase \
+    SUPABASE_DB_PORT=6543 \
+    SESSION_DRIVER=database \
+    SESSION_SECURE_COOKIE=true \
+    CACHE_STORE=database \
+    QUEUE_CONNECTION=sync \
+    TRUSTED_PROXIES=* \
+    TRACKER_PROOF_DISK=supabase \
+    TRACKER_MAX_FILE_MB=4
+
+CMD ["frankenphp", "run", "--config", "/app/Caddyfile"]
