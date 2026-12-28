@@ -111,13 +111,14 @@ VIEWS['allocation'] = {
       table = UI.empty('sliders', 'Nothing allocated yet', `${esc(p.name)} has no ${y} targets${only && accounts.length > 1 ? ` for ${esc(only.area)}` : ''} yet. Open an indicator and add them under Add staff.`,
         `<a class="btn btn-primary" href="${pageUrl('allocation')}">Edit one indicator</a>`);
     } else if (only) {
-      const scope = { userId: only.id };
-      table = UI.yearTable(list.map(({ ind }) => ({
-        name: link(ind), total: fmtValue(ind, Calc.annualTarget(ctx, ind, scope)),
-        months: MONTHS.map((_, m) => fmtValue(ind, Calc.monthTarget(ctx, ind, scope, m))),
-      })));
+      // One area: target, accomplishment and variance for every month. The accomplishments are this account's approved reports.
+      table = UI.monthlyTable(ctx, list, { userId: only.id }, { name: link });
     } else {
-      table = `<div class="table-wrap sheet-wrap"><table class="table table-hover sheet person-table">
+      // All areas: the same, for all of this person's areas together, then each area's share of the annual target.
+      table = `${UI.monthlyTable(ctx, list, { userIds: accounts.map((u) => u.id) }, { name: link })}
+        <p class="report-note">All ${plural(accounts.length, 'area')} together. Select an area above to see only that area. ${UI.monthlyNote}</p>
+        <h3 class="sheet-sub">Each area's share of the annual target</h3>
+        <div class="table-wrap sheet-wrap"><table class="table table-hover sheet person-table">
         <thead><tr><th class="sheet-name">Indicator</th><th class="num">Office target</th><th class="num q-col">Total</th>
           ${accounts.map((u) => `<th class="num"><a href="${hashWith('allocation', { view: 'people', person: p.id, area: u.id })}">${esc(areaName(u))}</a></th>`).join('')}</tr></thead>
         <tbody>${list.map(({ ind }) => {
@@ -136,8 +137,8 @@ VIEWS['allocation'] = {
         </div>
         ${accounts.length > 1 ? `<div id="p-area" class="p-area">${UI.segmented('Assigned area', [{ value: '', label: 'All areas' }, ...accounts.map((u) => ({ value: u.id, label: esc(areaName(u)), count: count(u) }))], only ? only.id : '')}</div>` : ''}
         ${table}
-        ${list.length ? `<p class="report-note">${only ? `Monthly targets${only.area ? ` for ${esc(only.area)}` : ''}. The total adds up counts and amounts. For percentages and levels it shows the target itself, and for running totals the year-end level.`
-          : 'Each area\'s share of the annual target. Select an area to see it month by month. Percentages and levels are the same target in every area, so they aren\'t added up.'} Select an indicator to change its allocation.</p>` : ''}
+        ${list.length ? `<p class="report-note">${only ? `Monthly targets${only.area ? ` for ${esc(only.area)}` : ''} next to the accomplishments ${esc(p.name.split(' ')[0])} reported. ${UI.monthlyNote}`
+          : 'Percentages and levels are the same target in every area, so they aren\'t added up.'} Select an indicator to change its allocation.</p>` : ''}
       </section>`;
   },
 

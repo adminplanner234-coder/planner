@@ -39,7 +39,7 @@ class CreateAdminAccountTest extends TestCase
 
     public function test_existing_account_becomes_an_active_admin_with_the_new_password(): void
     {
-        $user = User::factory()->inactive()->create(['email' => 'lea.ramos@demo.local', 'name' => 'Lea Ramos']);
+        $user = User::factory()->inactive()->create(['email' => 'lea.ramos@demo.local', 'name' => 'Lea Ramos', 'issued_password' => 'old-pass-123']);
 
         $this->artisan('tracker:create-admin', ['--email' => 'LEA.RAMOS@demo.local', '--password' => 'new-pass-123'])
             ->assertSuccessful();
@@ -49,6 +49,7 @@ class CreateAdminAccountTest extends TestCase
         $this->assertTrue($user->isAdmin());
         $this->assertTrue($user->active);
         $this->assertTrue(Hash::check('new-pass-123', $user->password));
+        $this->assertNull($user->issued_password);
         $this->assertDatabaseCount('users', 1);
     }
 

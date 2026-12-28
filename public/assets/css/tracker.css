@@ -892,14 +892,80 @@ tr.is-off td { color: var(--ink-3); }
 @media (min-width: 721px) {
   .year-table .yt-total { position: sticky; left: calc(272px * var(--fs)); z-index: 1; box-shadow: 1px 0 0 var(--line); }
   .year-table thead .yt-total { z-index: 3; }
-  /* On the dashboard the whole year fits its panel: narrower names and months */
-  .view-dashboard .year-table { font-size: calc(12.5px * var(--fs)); }
-  .view-dashboard .year-table th, .view-dashboard .year-table td { padding: 7px 6px; }
-  .view-dashboard .year-table thead th { font-size: calc(12px * var(--fs)); }
-  .view-dashboard .year-table .sheet-name { width: calc(210px * var(--fs)); min-width: calc(210px * var(--fs)); max-width: calc(210px * var(--fs)); padding-left: 9px; }
-  .view-dashboard .year-table .yt-total { left: calc(210px * var(--fs)); min-width: calc(68px * var(--fs)); }
-  .view-dashboard .year-table .yt-total ~ .num { min-width: calc(54px * var(--fs)); }
 }
+/* Month by month: one row per indicator. The year, then each month, as Target | Accomplished (| Variance). */
+.ta-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.ta-table { --ta-name: calc(240px * var(--fs)); --ta-t: calc(78px * var(--fs)); --ta-a: calc(104px * var(--fs)); --ta-v: calc(76px * var(--fs)); }
+.ta-table:not(.show-var) .ta-v { display: none; }
+/* Two heading rows: the whole heading sticks, not each cell */
+.ta-table thead { position: sticky; top: 0; z-index: 4; }
+.ta-table thead th { position: static; }
+.ta-table thead .sheet-name { position: sticky; left: 0; z-index: 2; vertical-align: bottom; }
+.ta-table thead tr + tr th:first-child { border-radius: 0; }
+.ta-table thead .ta-year.ta-v { white-space: normal; line-height: 1.2; }
+.ta-table .sheet-name { width: var(--ta-name); min-width: var(--ta-name); max-width: var(--ta-name); text-align: left; }
+.ta-table th, .ta-table td { padding-top: 8px; padding-bottom: 8px; }
+.ta-table thead tr + tr th { font-size: calc(11.5px * var(--fs)); font-weight: 600; color: var(--ink-3); padding-top: 4px; }
+.ta-table .ta-group-head { text-align: center; color: var(--ink); font-size: calc(13px * var(--fs)); border-bottom-color: var(--line-2); padding-bottom: 4px; }
+.ta-table .ta-t { min-width: var(--ta-t); }
+.ta-table .ta-a { min-width: var(--ta-a); }
+.ta-table .ta-v { min-width: var(--ta-v); }
+.ta-table tbody .ta-t { color: var(--ink-2); }
+.ta-table tbody .ta-t.is-future { color: var(--ink-3); }
+.ta-table tbody .ta-a { font-weight: 650; color: var(--ink); }
+.ta-table tbody .ta-v { font-size: calc(12.5px * var(--fs)); }
+/* Dividers are drawn inside the cell (not as borders) so they move with the pinned columns */
+.ta-table .m-first { box-shadow: inset 1px 0 0 var(--line); }
+.ta-table tbody .m-alt { background: color-mix(in srgb, var(--blue-50) 40%, transparent); }
+.ta-table thead .m-alt { background: color-mix(in srgb, var(--blue-100) 55%, var(--blue-50)); }
+.ta-table tbody .ta-year { background: var(--row-tint); }
+.ta-table tbody .ta-year.ta-a { font-weight: 750; }
+.ta-table .ta-year-first { box-shadow: inset 1px 0 0 var(--line); }
+.ta-table thead .is-now { color: var(--blue-700); box-shadow: inset 1px 0 0 var(--line), inset 0 -2px 0 var(--blue-600); }
+.ta-table thead .ta-group-head a { color: inherit; }
+.ta-table tbody tr:hover > * { background: var(--row-hover); }
+.ta-wait { position: relative; display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--blue-700); }
+.ta-link { color: inherit; text-decoration: none; }
+.ta-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* Wide screens: the year stays in view beside the indicator while the months scroll */
+@media (min-width: 900px) {
+  .ta-table .ta-year { position: sticky; z-index: 1; }
+  .ta-table thead .ta-year { position: sticky; z-index: 2; }
+  .ta-table .ta-year.ta-t, .ta-table .ta-group-head.ta-year { left: var(--ta-name); }
+  .ta-table .ta-year.ta-a { left: calc(var(--ta-name) + var(--ta-t)); }
+  .ta-table .ta-year.ta-v { left: calc(var(--ta-name) + var(--ta-t) + var(--ta-a)); }
+  .ta-table:not(.show-var) .ta-year.ta-a, .ta-table.show-var .ta-year.ta-v { box-shadow: 1px 0 0 var(--line); }
+  .ta-table .ta-year.ta-year-first { box-shadow: inset 1px 0 0 var(--line); }
+  .ta-table thead tr:first-child .ta-year { box-shadow: inset 1px 0 0 var(--line), 1px 0 0 var(--line); }
+  .ta-table tbody .ta-year { background: color-mix(in srgb, var(--blue-50) 35%, var(--surface)); }
+  .ta-table thead .ta-year { background: var(--blue-50); }
+  .ta-table .ta-year.ta-t { width: var(--ta-t); max-width: var(--ta-t); }
+  .ta-table .ta-year.ta-a { width: var(--ta-a); max-width: var(--ta-a); }
+  .ta-table .ta-year.ta-v { width: var(--ta-v); max-width: var(--ta-v); }
+}
+@media (max-width: 720px) {
+  .ta-table { --ta-name: calc(150px * var(--fs)); }
+}
+/* On the Dashboard and My targets the table has no scrollbar below it: arrows move through the months
+   (UI.fitMonths), as many at a time as there's room for. Phones and touch screens still swipe. */
+.ta-nav { display: inline-flex; align-items: center; gap: 2px; margin-right: 18px; font-size: calc(13px * var(--fs)); }
+.ta-nav .icon-btn { width: 28px; height: 28px; }
+.ta-nav .icon-btn:disabled { opacity: .35; pointer-events: none; }
+.ta-nav [data-ta-step="-1"] svg { transform: rotate(180deg); }
+.ta-range { min-width: 78px; text-align: center; color: var(--ink-2); white-space: nowrap; }
+.ta-steps .ta-table { --ta-name: calc(210px * var(--fs)); --ta-t: calc(64px * var(--fs)); --ta-a: calc(94px * var(--fs)); --ta-v: calc(70px * var(--fs)); font-size: calc(12.5px * var(--fs)); }
+.ta-steps .ta-table th, .ta-steps .ta-table td { padding-left: 7px; padding-right: 7px; }
+@media (min-width: 721px) and (pointer: fine) {
+  .ta-steps { overflow-x: hidden; }
+}
+@media (max-width: 720px) {
+  .ta-nav { display: none; }
+  .ta-steps .ta-table { --ta-name: calc(150px * var(--fs)); }
+}
+.sheet-sub { margin: 26px 0 10px; font-size: calc(15px * var(--fs)); }
+.ind-views-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 12px; }
+.ind-views-head .pace-legend { margin: 0; }
+
 .yc { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--ink); text-decoration: none; }
 a.yc { min-width: 28px; margin: -7px -9px; padding: 7px 9px; }
 a.yc:hover { text-decoration: underline; text-underline-offset: 3px; }

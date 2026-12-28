@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Support\DemoData;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -44,6 +45,7 @@ class DemoDataSeeder extends Seeder
         $password = Hash::make(config('tracker.demo_password'));
         DB::table('users')->insert(array_map(fn (array $user, int $i) => $user + [
             'password' => $password,
+            'issued_password' => $user['role'] === 'admin' ? null : Crypt::encryptString(config('tracker.demo_password')),
             'prefs' => $prefs[$user['id']] ?? null, // personal settings survive a demo reset
             'email_verified_at' => $now,
             'created_at' => $now->copy()->addSeconds($i),

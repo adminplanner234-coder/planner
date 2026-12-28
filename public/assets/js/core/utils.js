@@ -10,6 +10,17 @@ function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/* What a screen remembers while the tracker is open in this tab, e.g. which table it shows. Every page is
+   loaded on its own, so a variable would forget it when you go to another screen. */
+const kept = {
+  get(key, fallback) {
+    try { return JSON.parse(sessionStorage.getItem(`${CONFIG.storageKey}:kept:${key}`)) ?? fallback; } catch (e) { return fallback; }
+  },
+  set(key, value) {
+    try { sessionStorage.setItem(`${CONFIG.storageKey}:kept:${key}`, JSON.stringify(value)); } catch (e) { /* ignore */ }
+  },
+};
+
 /* ---------------- Dates ---------------- */
 
 function today() {

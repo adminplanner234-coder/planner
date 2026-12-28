@@ -107,6 +107,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/allocations/{indicatorId}', [AllocationController::class, 'update'])->name('allocations.update');
 
             Route::put('/people', [PersonController::class, 'update'])->name('people.update');
+            Route::get('/people/passwords', [PersonController::class, 'passwords'])->name('people.passwords');
             Route::post('/people/send-credentials', [PersonController::class, 'sendCredentials'])->name('people.credentials');
         });
     });

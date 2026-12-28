@@ -75,7 +75,7 @@ class CreateAdminAccount extends Command
         }
 
         $username = $username ?: $existing?->username ?: Usernames::suggest($name, '', User::query()->pluck('username')->all());
-        $attributes = ['name' => $name, 'username' => $username, 'area' => '', 'division' => $division, 'role' => 'admin', 'active' => true, 'password' => $password];
+        $attributes = ['name' => $name, 'username' => $username, 'area' => '', 'division' => $division, 'role' => 'admin', 'active' => true, 'password' => $password, 'issued_password' => null];
         if ($existing) {
             $existing->update($attributes);
             $this->info("Updated {$existing->email}: it's now an active admin with a new password.");

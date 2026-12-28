@@ -57,15 +57,21 @@ VIEWS['users'] = {
     $('#f-div', root).addEventListener('change', apply);
     apply();
     $('#add-user', root).addEventListener('click', () => this.openForm([]));
-    $$('[data-edit]', root).forEach((b) => b.addEventListener('click', () => {
+    $$('[data-edit]', root).forEach((b) => b.addEventListener('click', async () => {
       const u = Calc.user(ctx, b.dataset.edit);
-      this.openForm(ctx.users.filter((x) => x.role === u.role && personKey(x) === personKey(u)).sort((a, c) => a.area.localeCompare(c.area)));
+      b.disabled = true; App.busy(true); // the form opens once the passwords are in
+      try {
+        await this.openForm(ctx.users.filter((x) => x.role === u.role && personKey(x) === personKey(u)).sort((a, c) => a.area.localeCompare(c.area)));
+      } catch (ex) { toast(ex.message, 'error'); }
+      b.disabled = false; App.busy(false);
     }));
   },
 
   /* Add or edit a person, with a line for each assigned area: username, area and password side by side.
-     One button saves everything together. accounts: their saved accounts, or [] for someone new. */
-  openForm(accounts) {
+     One button saves everything together. accounts: their saved accounts, or [] for someone new.
+     The current passwords are shown, so the admin can look one up or change it. */
+  async openForm(accounts) {
+    const current = accounts.length ? await api.accountPasswords(accounts.map((a) => a.id)) : {};
     const ctx = App.ctx;
     const isNew = !accounts.length;
     const p = accounts[0] || { name: '', email: '', division: 'SDD', role: 'employee' };
@@ -133,7 +139,8 @@ VIEWS['users'] = {
       $('#add-acct', wrap).hidden = admin;
       $('#accts-help', wrap).textContent = admin ? 'Admins see every assigned area.'
         : isNew ? 'The username and password fill in when you choose the area. Empty lines are skipped.'
-          : 'Leave a password empty to keep the current one.';
+          : lines.some((l) => l.saved && !l.current) ? 'A password set before this version can\'t be shown. Set a new one and it will show here.'
+            : 'These are the current passwords. Type over one to change it.';
       const n = used().length;
       $('#u-save', wrap).textContent = !isNew ? 'Save all' : n > 1 ? `Create ${n} accounts` : 'Create account';
       // This person's accounts that aren't in this form, found by email.
@@ -154,11 +161,11 @@ VIEWS['users'] = {
         <div class="field"><label for="acct-${n}-user">Username</label><input id="acct-${n}-user" type="text" value="${esc(acct ? acct.username : '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
         ${UI.combo({ id: `acct-${n}-area`, label: 'Assigned area', value: acct && acct.area, valueLabel: acct && acct.area, placeholder: 'Choose an area', searchLabel: 'Search, or type a new area' })}
         <div class="field all-areas"><span>Assigned area</span><span class="ro">All areas</span></div>
-        ${UI.passwordField({ id: `acct-${n}-pass`, label: 'Password', generate: 'icon', autocomplete: 'new-password', placeholder: acct ? 'Not changed' : '' })}
+        ${UI.passwordField({ id: `acct-${n}-pass`, label: 'Password', value: (acct && current[acct.id]) || '', show: !!(acct && current[acct.id]), generate: 'icon', autocomplete: 'new-password', placeholder: acct ? 'Not changed' : '' })}
         ${acct ? `<label class="check" data-tip="Turned-off accounts can't sign in"><input type="checkbox" ${acct.active ? 'checked' : ''} ${acct.id === App.user.id ? 'disabled' : ''}>Active</label>`
           : `<button type="button" class="icon-btn line-x" aria-label="Remove this line" data-tip="Remove">${icon('x', 16)}</button>`}`;
       box.append(el);
-      const l = { el, saved: acct, area: acct ? acct.area : '', auto: true, user: $('input', el), pass: $('.pw-wrap input', el), active: $('.check input', el) };
+      const l = { el, saved: acct, current: (acct && current[acct.id]) || '', area: acct ? acct.area : '', auto: true, user: $('input', el), pass: $('.pw-wrap input', el), active: $('.check input', el) };
       lines.push(l);
       l.user.addEventListener('input', () => { l.auto = !l.user.value; refresh(); });
       l.pass.addEventListener('input', refresh);
@@ -191,10 +198,13 @@ VIEWS['users'] = {
       try {
         const saved = await api.savePerson({
           name: name.value, email: email.value, division: $('#u-div', wrap).value, role: role.value,
-          accounts: list.map((l) => ({ id: l.saved ? l.saved.id : '', username: l.user.value, area: l.area, password: l.pass.value, active: l.saved ? l.active.checked : true })),
+          accounts: list.map((l) => ({ id: l.saved ? l.saved.id : '', username: l.user.value, area: l.area, password: l.pass.value === l.current ? '' : l.pass.value, active: l.saved ? l.active.checked : true })),
         });
         // Whatever the person signs in with that's new to them is shown, and emailed if ticked.
-        const tell = saved.map((u, i) => ({ ...u, password: list[i].pass.value })).filter((u) => u.signInChanged);
+        // Ticked with nothing changed, it sends their current details again.
+        const all = saved.map((u, i) => ({ ...u, password: list[i].pass.value || list[i].current }));
+        const changed = all.filter((u) => u.signInChanged);
+        const tell = changed.length || !$('#u-send', wrap).checked ? changed : all.filter((u) => u.active);
         // The accounts are saved by now, so if the email fails the details are still shown, with the reason.
         let emailed = false; let problem = '';
         if (tell.length && $('#u-send', wrap).checked) {
@@ -219,18 +229,18 @@ VIEWS['users'] = {
   },
 
   /* After saving: the message the person gets, with the details of each new or changed account.
-     The passwords are shown only here. problem: why the email wasn't sent, if it was meant to be. */
+     An admin's own password is shown only here; employees' can be looked up again with Edit. problem: why the email wasn't sent, if it was meant to be. */
   showCredentials(accounts, { emailed, problem = '' }) {
     const person = accounts[0];
     const msg = credentialsMessage(person, accounts);
     const made = accounts.filter((u) => u.isNew).length;
     const wrap = openModal({
-      title: made ? `${plural(made, 'account')} created` : 'Sign-in details changed',
+      title: made ? `${plural(made, 'account')} created` : accounts.some((u) => u.signInChanged) ? 'Sign-in details changed' : 'Sign-in details',
       size: accounts.length > 1 ? 'md' : 'sm',
       body: `<p class="form-error" id="cred-problem" role="alert" ${problem ? '' : 'hidden'}>${problem ? `The email wasn't sent. ${esc(problem)}` : ''}</p>
         <p class="confirm-text" id="cred-about">${emailed
           ? `This was emailed to <strong>${esc(msg.to)}</strong>.`
-          : `Send this to ${esc(person.name)} yourself.${accounts.some((u) => u.password) ? ' The passwords aren\'t shown again after you close this.' : ''}`}</p>
+          : `Send this to ${esc(person.name)} yourself.${person.role === 'admin' && person.password ? ' The password isn\'t shown again after you close this.' : ''}`}</p>
         <div class="mail">
           <p class="mail-subject">${esc(msg.subject)}</p>
           <p>${esc(msg.intro)}</p>

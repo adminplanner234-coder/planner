@@ -143,9 +143,67 @@ const UI = {
     };
     // Fits again when the window, the side menu or the scrollbar on the right changes the room there is
     const watcher = new ResizeObserver((entries) => requestAnimationFrame(() => entries.forEach((e) => fit(e.target))));
-    const wraps = $$('.table-wrap', root);
+    const wraps = $$('.table-wrap:not(.ta-steps)', root); // those show a few months at a time instead
     wraps.forEach((wrap) => { fit(wrap); watcher.observe(wrap); });
     document.fonts.ready.then(() => wraps.forEach(fit));
+  },
+
+  /* The arrows above a month-by-month table (monthlyTable with steps). The columns are spread so that whole
+     months fill the room beside the indicator and the year, and each arrow shows the next ones. */
+  fitMonths(root) {
+    $$('.ta-steps', root).forEach((wrap) => {
+      const table = $('.ta-table', wrap);
+      const tools = wrap.previousElementSibling;
+      const heads = $$('.ta-group-head', table); // the year, then January to December
+      const sizes = ['--ta-t', '--ta-a', '--ta-v'];
+      let first = 0; // the group at the left, which stays there when the room changes
+
+      // Narrow windows only pin the indicator, so there the year moves with the months.
+      const isPinned = (th) => getComputedStyle(th).position === 'sticky';
+      const moving = () => heads.filter((th) => !isPinned(th));
+      const pinned = () => heads.filter(isPinned).reduce((w, th) => w + th.offsetWidth, $('thead .sheet-name', table).offsetWidth);
+      const left = (th) => th.offsetLeft - pinned();
+      const inView = () => moving().filter((th) => left(th) >= wrap.scrollLeft - 2 && left(th) + th.offsetWidth <= wrap.scrollLeft + wrap.clientWidth - pinned() + 2);
+
+      const label = () => {
+        const names = inView().map((th) => th.textContent.trim());
+        $('.ta-range', tools).textContent = names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : names[0] || '';
+        $('[data-ta-step="-1"]', tools).disabled = wrap.scrollLeft <= 2;
+        $('[data-ta-step="1"]', tools).disabled = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2;
+      };
+      const go = (index) => {
+        const groups = moving();
+        first = Math.max(0, Math.min(index, groups.length - 1));
+        wrap.scrollLeft = left(groups[first]);
+        label();
+      };
+      const fit = () => {
+        if (!wrap.clientWidth) return; // hidden for now: it fits when it's shown
+        sizes.forEach((v) => table.style.removeProperty(v));
+        if (matchMedia('(min-width: 721px)').matches) {
+          // The year is as wide as a month, so together they share the room beside the indicator.
+          const least = $$('tr:nth-child(2) th', table.tHead).slice(0, 3).map((th) => parseFloat(getComputedStyle(th).minWidth));
+          const group = least[0] + least[1] + (UI.showVariance ? least[2] : 0);
+          const room = wrap.clientWidth - $('thead .sheet-name', table).offsetWidth;
+          const grow = room / (Math.max(1, Math.floor(room / group)) * group);
+          if (grow > 1) sizes.forEach((v, i) => table.style.setProperty(v, `${Math.floor(least[i] * grow * 100) / 100}px`));
+        }
+        go(first);
+      };
+
+      $$('[data-ta-step]', tools).forEach((b) => b.addEventListener('click', () => go(first + Number(b.dataset.taStep) * Math.max(1, inView().length))));
+      wrap.addEventListener('scroll', () => {
+        // Also moved by swiping, or by the keyboard when it reaches a link further on
+        const at = moving().findIndex((th) => left(th) >= wrap.scrollLeft - 2);
+        if (at >= 0) first = at;
+        label();
+      }, { passive: true });
+      // Fits again when the window, the side menu or Show variance changes the room there is
+      new ResizeObserver(() => requestAnimationFrame(fit)).observe(wrap);
+      $('[data-ta-var]', tools).addEventListener('change', () => requestAnimationFrame(fit));
+      fit();
+      document.fonts.ready.then(fit);
+    });
   },
 
   /* The Month / Year filter above a list of accomplishments.
@@ -182,6 +240,78 @@ const UI = {
     </table></div>`;
   },
   yearNote: 'Total adds up counts and amounts. For percentages it shows the average, and for running totals and levels the latest month.',
+
+  /* Target and accomplishment side by side for the year and for every month, one row per indicator, for one
+     scope: an account { userId }, one person's areas { userIds }, a division or the whole office.
+       Indicator | Annual: Target, Accomplished | Jan: Target, Accomplished | Feb: ... | Dec: ...
+     Target        the targets from Target allocation (the annual target for the year).
+     Accomplished  approved reports only, from the employees' monthly reports; for the year, everything approved so far.
+                   A clock marks reports waiting for approval: they don't count until they're approved.
+     "Show variance" adds a Variance column to the year and to each month (accomplished − target). The year's
+     variance compares what's approved so far with the target for the same months. Months that haven't started
+     show only the target.
+     rows: [{ ind, depth }]. Options:
+       name(ind)            what the indicator cell shows (default: its name)
+       attrs(ind)           attributes for the indicator's row, for filters
+       monthHead(label, m)  a month heading
+       cellLink(ind, m)     where an accomplishment links to, or ''
+       steps                arrows to move through the months, instead of a scrollbar below the table (UI.fitMonths) */
+  showVariance: kept.get('variance', false), // the "Show variance" box, kept while the tracker is open
+  monthlyTable(ctx, rows, scope, opts = {}) {
+    const { name = (ind) => UI.indName(ind, 0), attrs = () => '', monthHead = (label) => label, cellLink = () => '', steps = false } = opts;
+    const started = Math.min(currentMonthIndex(), 11); // the last month that has started (-1 before January)
+    const ended = lastClosedMonth();
+    const nowM = currentMonthIndex() >= 0 && currentMonthIndex() <= 11 ? currentMonthIndex() : -1;
+    const span = UI.showVariance ? 3 : 2;
+    const dash = (tip) => `<span class="muted" ${tip ? `data-tip="${esc(tip)}"` : ''}>—</span>`;
+    const clock = (n) => `<span class="ta-wait" data-tip="${esc(`${plural(n, 'report')} waiting for approval. ${n === 1 ? 'It counts' : 'They count'} once approved.`)}">${icon('clock', 13)}<span class="sr-only">${plural(n, 'report')} waiting for approval</span></span>`;
+    // cls: m-first starts a group (a line on its left), m-alt shades every other month so the pairs are easy to follow.
+    const grp = (m) => (m % 2 ? 'm-alt' : '');
+    const body = rows.map(({ ind, depth }) => {
+      let waitingAll = 0;
+      const months = MONTHS.map((_, m) => {
+        const target = Calc.monthTarget(ctx, ind, scope, m);
+        const future = m > started;
+        const tCell = `<td class="num ta-t m-first ${grp(m)} ${future ? 'is-future' : ''}">${target === null ? '' : esc(fmtValue(ind, target))}</td>`;
+        if (future) return `${tCell}<td class="num ta-a ${grp(m)}"></td><td class="num ta-v ${grp(m)}"></td>`;
+        const actual = Calc.actualRange(ctx, ind, scope, m, m);
+        const waiting = Calc.waitingIn(ctx, ind, scope, m);
+        waitingAll += waiting;
+        let cell = actual !== null ? esc(fmtValue(ind, actual)) : dash(waiting ? '' : m <= ended ? 'No approved report' : `${MONTHS_LONG[m]} is still in progress`);
+        if (waiting) cell = `${clock(waiting)}${cell}`;
+        const href = cellLink(ind, m);
+        const vTip = actual !== null && target !== null ? `${MONTHS_LONG[m]}: ${fmtValue(ind, actual)} accomplished against a target of ${fmtValue(ind, target)}` : '';
+        return `${tCell}<td class="num ta-a ${grp(m)}" ${vTip ? `data-tip="${esc(vTip)}"` : ''}>${href ? `<a class="ta-link" href="${href}">${cell}</a>` : cell}</td>
+          <td class="num ta-v ${grp(m)}">${actual !== null && target !== null ? UI.variance(ind, actual - target) : m <= ended && !waiting ? dash() : ''}</td>`;
+      }).join('');
+      const annual = Calc.annualTarget(ctx, ind, scope);
+      const sofar = Calc.toDate(ctx, ind, scope);
+      const through = sofar.through > 0 ? `${MONTHS[0]} to ${MONTHS[sofar.through]}` : MONTHS[0];
+      const vTip = sofar.variance === null ? '' : `Accomplished so far minus the target for ${through} (${fmtValue(ind, sofar.target)})`;
+      return `<tr class="ta-row" ${attrs(ind)}>
+        <th scope="row" class="sheet-name" style="--depth:${depth || 0}">${name(ind)}</th>
+        <td class="num ta-t ta-year ta-year-first">${annual === null ? '' : esc(fmtValue(ind, annual))}</td>
+        <td class="num ta-a ta-year" data-tip="Approved so far this year">${waitingAll ? clock(waitingAll) : ''}${sofar.actual === null ? dash() : esc(fmtValue(ind, sofar.actual))}</td>
+        <td class="num ta-v ta-year" ${vTip ? `data-tip="${esc(vTip)}"` : ''}>${UI.variance(ind, sofar.variance)}</td>
+        ${months}</tr>`;
+    }).join('');
+    const sub = (alt = '', first = 'm-first', year = '') => `<th class="num ta-t ${first} ${alt} ${year}">Target</th><th class="num ta-a ${alt} ${year}">Accomplished</th><th class="num ta-v ${alt} ${year}">${year ? 'Variance to date' : 'Variance'}</th>`;
+    const nav = `<div class="ta-nav" role="group" aria-label="Months shown">
+        <button type="button" class="icon-btn" data-ta-step="-1" aria-label="Earlier months">${icon('chevron', 16)}</button>
+        <span class="ta-range" aria-live="polite"></span>
+        <button type="button" class="icon-btn" data-ta-step="1" aria-label="Later months">${icon('chevron', 16)}</button></div>`;
+    return `<div class="ta-tools">${steps ? nav : ''}<label class="check"><input type="checkbox" data-ta-var ${UI.showVariance ? 'checked' : ''}> Show variance</label></div>
+      <div class="table-wrap sheet-wrap ${steps ? 'ta-steps' : ''}"><table class="table sheet ta-table ${UI.showVariance ? 'show-var' : ''}">
+      <thead>
+        <tr><th class="sheet-name" rowspan="2" scope="col">Indicator</th>
+          <th class="ta-group-head ta-year ta-year-first" colspan="${span}" data-span scope="colgroup">Annual</th>
+          ${MONTHS.map((label, m) => `<th class="ta-group-head m-first ${grp(m)} ${m === nowM ? 'is-now' : ''}" colspan="${span}" data-span scope="colgroup">${monthHead(label, m)}</th>`).join('')}</tr>
+        <tr>${sub('', 'ta-year-first', 'ta-year')}${MONTHS.map((_, m) => sub(grp(m))).join('')}</tr>
+      </thead>
+      <tbody>${body}</tbody>
+    </table></div>`;
+  },
+  monthlyNote: 'Accomplished counts approved reports only; a clock marks reports waiting for approval. The annual accomplishment is everything approved so far: counts and amounts are added up, percentages averaged, and running totals and levels show the latest month. Tick Show variance to see accomplished minus target; the annual variance compares the year so far with the target for the same months.',
 
   select(id, options, value, attrs = '') {
     return `<select id="${id}" ${attrs}>${options.map((o) => {
@@ -541,3 +671,17 @@ const UI = {
     });
   },
 };
+
+/* "Show variance" above a month-by-month table: adds or removes the Variance columns on every such table on
+   the page, without redrawing it. The headings over each month span 3 columns with variance, 2 without. */
+document.addEventListener('change', (e) => {
+  const box = e.target.closest('[data-ta-var]');
+  if (!box) return;
+  UI.showVariance = box.checked;
+  kept.set('variance', UI.showVariance);
+  $$('.ta-table').forEach((t) => {
+    t.classList.toggle('show-var', UI.showVariance);
+    $$('[data-span]', t).forEach((th) => { th.colSpan = UI.showVariance ? 3 : 2; });
+  });
+  $$('[data-ta-var]').forEach((b) => { b.checked = UI.showVariance; });
+});

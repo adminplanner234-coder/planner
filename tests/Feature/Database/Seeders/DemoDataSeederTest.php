@@ -44,5 +44,7 @@ class DemoDataSeederTest extends TestCase
 
         $this->post(route('login.attempt'), ['username' => 'rosariolim', 'password' => 'demo1234'])
             ->assertRedirect(route('dashboard'));
+        $this->assertSame('demo1234', User::query()->where('username', 'mariasantosncTubigon')->sole()->issuedPassword());
+        $this->assertNull(User::query()->where('username', 'rosariolim')->sole()->issued_password);
     }
 }

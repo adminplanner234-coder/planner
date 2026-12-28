@@ -16,7 +16,7 @@ class UpgradeToAssignedAreasTest extends TestCase
 
     public function test_existing_accounts_get_a_username_and_the_sample_ones_their_area(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 4])->assertSuccessful();
         $this->insertUser('u2', 'Maria Santos', 'maria.santos@demo.local');
         $this->insertUser('ux1', 'José Peña', 'jose.pena@office.local');
         $this->insertUser('ux2', 'Jose Pena', 'other.jose@office.local');
@@ -30,7 +30,7 @@ class UpgradeToAssignedAreasTest extends TestCase
 
     public function test_budgets_become_expenses_and_activities_let_go_of_their_indicator(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 4])->assertSuccessful();
         $this->insertUser('u1', 'Juan Dela Cruz', 'juan@office.local');
         DB::table('plans')->insert(['year' => 2027, 'status' => 'published']);
         DB::table('indicators')->insert(['plan_year' => 2027, 'id' => 'i5', 'no' => 1, 'category' => 'PGS', 'division' => 'SDD', 'name' => 'MSMEs assisted', 'type' => 'count']);

@@ -58,9 +58,12 @@ const Calc = {
 
   assignees(ctx, ind) { return Object.keys(ctx.allocations[ind.id] || {}); },
 
+  /* A scope is one account { userId }, several accounts { userIds } (one person's assigned areas),
+     a division { division } or the whole office {}. */
   scopeUsers(ctx, ind, scope) {
     const ids = this.assignees(ctx, ind);
     if (scope.userId) return ids.filter((id) => id === scope.userId);
+    if (scope.userIds) return ids.filter((id) => scope.userIds.includes(id));
     if (scope.division) return ids.filter((id) => (this.user(ctx, id) || {}).division === scope.division);
     return ids;
   },
@@ -72,6 +75,7 @@ const Calc = {
   /* Indicators that belong to a scope: an employee's assigned ones, a division's own, or all. */
   indicatorsInScope(ctx, scope) {
     if (scope.userId) return this.indicatorsForUser(ctx, scope.userId);
+    if (scope.userIds) return this.reportable(ctx).filter((ind) => this.assignees(ctx, ind).some((id) => scope.userIds.includes(id)));
     if (scope.division) return ctx.indicators.filter((i) => i.division === scope.division);
     return ctx.indicators.slice();
   },
@@ -93,7 +97,7 @@ const Calc = {
     }
     const alloc = ctx.allocations[ind.id] || {};
     const users = this.scopeUsers(ctx, ind, scope);
-    const whole = !scope.userId && !scope.division;
+    const whole = !scope.userId && !scope.userIds && !scope.division;
     if (!users.length) {
       if (!whole) return null;
       // Not allocated yet: pace the office target evenly through the year.
@@ -113,7 +117,7 @@ const Calc = {
 
   annualTarget(ctx, ind, scope) {
     // The office's annual target is the indicator's own (automatic totals and linked targets are kept up to date).
-    if (!scope.userId && !scope.division && (!ind.computed || (ind.target !== null && ind.target !== undefined))) return ind.target;
+    if (!scope.userId && !scope.userIds && !scope.division && (!ind.computed || (ind.target !== null && ind.target !== undefined))) return ind.target;
     return this.targetRange(ctx, ind, scope, 0, 11);
   },
 
@@ -153,6 +157,25 @@ const Calc = {
   },
 
   actualUpTo(ctx, ind, scope, m, opts) { return this.actualRange(ctx, ind, scope, 0, m, opts); },
+
+  /* Reports for month m that are waiting for approval (they don't count yet). */
+  waitingIn(ctx, ind, scope, m) {
+    if (ind.computed) {
+      const parts = ind.computed.kind === 'sum' ? this.children(ctx, ind) : [this.byId(ctx, ind.computed.num), this.byId(ctx, ind.computed.den)].filter(Boolean);
+      return parts.reduce((a, c) => a + this.waitingIn(ctx, c, scope, m), 0);
+    }
+    return this.countedReports(ctx, ind, scope, m, m, { pending: true }).filter((s) => s.status === 'submitted').length;
+  },
+
+  /* The year so far: everything approved, against the target for the same months. The months run up to the
+     last month that has ended, or further if a later month already has an approved report. */
+  toDate(ctx, ind, scope) {
+    let through = lastClosedMonth();
+    for (let m = 11; m > through; m--) { if (this.actualRange(ctx, ind, scope, m, m) !== null) { through = m; break; } }
+    if (through < 0) return { through, target: null, actual: null, variance: null };
+    const ev = this.evaluate(ctx, ind, scope, 0, through);
+    return { through, target: ev.target, actual: ev.actual, variance: ev.variance };
+  },
 
   /* ---------------- Pace & status ---------------- */
 

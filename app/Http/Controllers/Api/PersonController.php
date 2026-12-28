@@ -50,10 +50,24 @@ class PersonController extends Controller
     }
 
     /**
+     * GET /api/people/passwords?ids[]=u1&ids[]=u2
+     *
+     * The current passwords of these employee accounts, for the edit form: { userId: password }. It's '' for
+     * one that isn't known, and for an admin's. They're never part of the data the pages load (/api/context).
+     */
+    public function passwords(Request $request): JsonResponse
+    {
+        $ids = array_filter((array) $request->query('ids', []), 'is_string');
+        $passwords = User::query()->whereKey($ids)->get()->mapWithKeys(fn (User $account) => [$account->id => $account->issuedPassword()]);
+
+        return response()->json((object) $passwords->all())->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
      * POST /api/people/send-credentials { userIds, passwords: { userId: password } }
      *
-     * One email to the owner of these accounts, with the details of each. Passwords are stored hashed,
-     * so the page passes along the ones that were just set; an account without one reads "Not changed".
+     * One email to the owner of these accounts, with the details of each. The page passes along the
+     * passwords it shows; an account without one reads "Not changed".
      * The email goes out straight away with the mail settings in .env, so the admin knows if it wasn't sent.
      * MAIL_MAILER=log would only write the passwords to a log file, so that counts as not set up.
      */
@@ -274,6 +288,10 @@ class PersonController extends Controller
         $changes = $isNew ? '' : $this->changes($account);
         if ($row['password'] !== '') {
             $account->password = $row['password'];
+            $account->issued_password = $row['password'];
+        }
+        if ($account->isAdmin()) {
+            $account->issued_password = null; // admins choose their own passwords, so nobody else sees those
         }
         $account->save();
 

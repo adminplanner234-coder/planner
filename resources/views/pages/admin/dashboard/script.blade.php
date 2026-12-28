@@ -6,22 +6,13 @@ VIEWS['dashboard'] = {
   title: 'Dashboard',
 
   // What the Accomplishments panel shows: 'now' (to date), 'month' or 'year'. Kept while the tracker is open.
-  show: { mode: 'now', month: null },
+  show: kept.get('dashboard', { mode: 'now', month: null }),
 
   /* The month shown in Month: the one picked, else the last one that has ended. */
   monthShown() {
     const max = currentMonthIndex() < 0 ? 11 : Math.min(currentMonthIndex(), 11);
     const m = this.show.month === null ? Math.max(0, lastClosedMonth()) : this.show.month;
     return Math.min(m, max);
-  },
-
-  /* How many reports are waiting for approval behind one number. */
-  waitingFor(ctx, ind, scope, m) {
-    if (ind.computed) {
-      const parts = ind.computed.kind === 'sum' ? Calc.children(ctx, ind) : [Calc.byId(ctx, ind.computed.num), Calc.byId(ctx, ind.computed.den)].filter(Boolean);
-      return parts.reduce((a, c) => a + this.waitingFor(ctx, c, scope, m), 0);
-    }
-    return Calc.scopeUsers(ctx, ind, scope).filter((u) => Calc.reportStatus(ctx, u, ind.id, m) === 'submitted').length;
   },
 
   /* The table in the Accomplishments panel, for the filter picked. */
@@ -32,22 +23,9 @@ VIEWS['dashboard'] = {
     const name = (ind, depth) => `<button type="button" class="link-btn" data-detail="${ind.id}">${UI.indName(ind, depth)}</button>`;
 
     if (this.show.mode === 'year') {
-      const cur = Math.min(currentMonthIndex(), 11);
-      let anyWaiting = false;
-      const rows = list.map(({ ind, depth }) => ({
-        depth, attrs: attrs(ind), name: name(ind, 0),
-        total: `<span data-tip="${esc(`Annual target: ${fmtValue(ind, Calc.annualTarget(ctx, ind, scope))}`)}">${fmtValue(ind, Calc.actualRange(ctx, ind, scope, 0, 11))}</span>`,
-        months: MONTHS.map((_, m) => {
-          if (m > cur) return '';
-          const v = Calc.actualRange(ctx, ind, scope, m, m); const w = this.waitingFor(ctx, ind, scope, m);
-          if (w) anyWaiting = true;
-          const tip = `${MONTHS_LONG[m]}\nTarget: ${fmtValue(ind, Calc.monthTarget(ctx, ind, scope, m))}\nApproved: ${fmtValue(ind, v)}${w ? `\n${plural(w, 'report')} waiting for your review` : ''}`;
-          return `<span class="yc ${w ? 'yc-submitted' : v === null ? 'yc-open' : ''}" data-tip="${esc(tip)}">${w ? icon('clock', 13) : ''}${v === null ? '—' : esc(fmtValue(ind, v))}</span>`;
-        }),
-      }));
-      return `${anyWaiting ? `<p class="year-legend"><span class="yc yc-submitted">${icon('clock', 13)}Has reports waiting for your review</span></p>` : ''}
-        ${UI.yearTable(rows)}
-        <p class="report-note">Only approved reports are counted. ${UI.yearNote}</p>`;
+      // Target, accomplishment and variance for every month. The accomplishments come from the employees' approved reports.
+      return `${UI.monthlyTable(ctx, list, scope, { name: (ind) => name(ind, 0), attrs: (ind) => attrs(ind), steps: true })}
+        <p class="report-note">${UI.monthlyNote}</p>`;
     }
 
     if (this.show.mode === 'month') {
@@ -277,17 +255,17 @@ VIEWS['dashboard'] = {
     let filter = 'all'; let q = '';
     const apply = () => {
       let shown = 0;
-      $$('tbody tr', body).forEach((tr) => {
+      $$('tbody tr[data-name]', body).forEach((tr) => {
         const ok = (this.show.mode !== 'now' || filter === 'all' || tr.dataset.status === filter) && (!q || tr.dataset.name.includes(q));
         tr.hidden = !ok; if (ok) shown++;
       });
       $('#acc-none', root).hidden = shown > 0;
     };
-    const draw = () => { body.innerHTML = this.accomplishments(ctx, scope); $('#flt', root).hidden = this.show.mode !== 'now'; apply(); UI.fitTables(body); };
+    const draw = () => { kept.set('dashboard', this.show); body.innerHTML = this.accomplishments(ctx, scope); $('#flt', root).hidden = this.show.mode !== 'now'; apply(); UI.fitTables(body); UI.fitMonths(body); };
     UI.bindPeriodFilter(root, { onMode: (mode) => { this.show.mode = mode; draw(); }, onMonth: (m) => { this.show.month = m; draw(); } });
     UI.bindSegmented($('#flt', root), (v) => { filter = v; apply(); });
     $('#q', root).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
-    UI.fitTables(root);
+    UI.fitTables(root); UI.fitMonths(root);
     draw();
     root.firstElementChild.addEventListener('click', (e) => {
       const b = e.target.closest('[data-detail]');

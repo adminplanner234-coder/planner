@@ -4,7 +4,10 @@ namespace Tests\Feature\Http\Controllers\Api;
 
 use App\Mail\SignInDetails;
 use App\Models\User;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -149,6 +152,82 @@ class PersonControllerTest extends TestCase
             ->assertJsonPath('message', "You can't turn off your own account or change its role.");
 
         $this->assertTrue($admin->refresh()->active);
+    }
+
+    public function test_admin_sees_the_passwords_given_to_employees_again(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->putJson(route('api.people.update'), $this->person([
+            $this->account('learamosncTubigon', 'NC Tubigon', 'tubigon-pass'),
+            $this->account('learamosncUbay', 'NC Ubay', 'ubay-pass-1'),
+        ]))->assertOk()->assertJsonMissingPath('0.issued_password');
+        $ids = User::query()->where('email', 'lea.ramos@demo.local')->orderBy('area')->pluck('id')->all();
+
+        $response = $this->actingAs($admin)->getJson(route('api.people.passwords', ['ids' => $ids]));
+
+        $response->assertOk()->assertExactJson([$ids[0] => 'tubigon-pass', $ids[1] => 'ubay-pass-1']);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+    }
+
+    public function test_kept_password_is_encrypted_and_left_out_of_the_page_data(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $account = User::factory()->create(['issued_password' => 'ubay-pass-1']);
+
+        $stored = DB::table('users')->where('id', $account->id)->value('issued_password');
+
+        $this->assertStringNotContainsString('ubay-pass-1', $stored);
+        $this->assertSame('ubay-pass-1', Crypt::decryptString($stored));
+        $this->actingAs($admin)->getJson(route('api.context'))
+            ->assertOk()
+            ->assertDontSee('ubay-pass-1')
+            ->assertDontSee('issued_password');
+    }
+
+    public function test_saving_without_a_new_password_keeps_the_one_that_can_be_shown(): void
+    {
+        $account = User::factory()->create(['name' => 'Lea Ramos', 'email' => 'lea.ramos@demo.local', 'issued_password' => 'ubay-pass-1']);
+
+        $this->actingAs(User::factory()->admin()->create())->putJson(route('api.people.update'), $this->person([
+            ['id' => $account->id] + $this->account('learamosncUbay', 'NC Ubay', ''),
+        ]))->assertOk();
+
+        $this->assertSame('ubay-pass-1', $account->refresh()->issuedPassword());
+    }
+
+    public function test_password_of_an_admin_is_never_kept_or_shown(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $account = User::factory()->create(['name' => 'Lea Ramos', 'email' => 'lea.ramos@demo.local', 'issued_password' => 'ubay-pass-1']);
+
+        $this->actingAs($admin)->putJson(route('api.people.update'), $this->person([
+            ['id' => $account->id] + $this->account('learamos', '', 'admin-pass-1'),
+        ], ['role' => 'admin']))->assertOk();
+
+        $this->assertNull(DB::table('users')->where('id', $account->id)->value('issued_password'));
+        $this->getJson(route('api.people.passwords', ['ids' => [$account->id]]))->assertExactJson([$account->id => '']);
+    }
+
+    public function test_password_encrypted_with_another_app_key_shows_as_not_known(): void
+    {
+        $account = User::factory()->create();
+        $encrypter = new Encrypter(Encrypter::generateKey('AES-256-CBC'), 'AES-256-CBC');
+        DB::table('users')->where('id', $account->id)->update(['issued_password' => $encrypter->encryptString('ubay-pass-1')]);
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->getJson(route('api.people.passwords', ['ids' => [$account->id]]))
+            ->assertOk()
+            ->assertExactJson([$account->id => '']);
+    }
+
+    public function test_employee_asking_for_passwords_gets_403(): void
+    {
+        $account = User::factory()->create(['issued_password' => 'ubay-pass-1']);
+
+        $this->actingAs($account)
+            ->getJson(route('api.people.passwords', ['ids' => [$account->id]]))
+            ->assertForbidden()
+            ->assertDontSee('ubay-pass-1');
     }
 
     public function test_sending_sign_in_details_emails_all_accounts_to_their_owner_once(): void

@@ -4,6 +4,8 @@
 @verbatim
 VIEWS['my-targets'] = {
   title: 'My targets',
+  // Which table "Your indicators" shows: 'todate' or 'months'. Kept while the tracker is open.
+  view: kept.get('my-targets', 'todate'),
   render() {
     const ctx = App.ctx; const user = App.user;
     const last = lastClosedMonth(); const cur = currentMonthIndex();
@@ -78,8 +80,21 @@ VIEWS['my-targets'] = {
             <label class="search">${icon('search', 16)}<input id="q" type="search" placeholder="Search indicators" aria-label="Search indicators"></label>
           </div>
         </div>
-        ${UI.paceLegend(through)}
-        ${rows.length ? `<div class="table-wrap table-tall"><table class="table table-hover table-fit">
+        ${rows.length ? `<div class="ind-views-head">
+          <div id="ind-view">${UI.segmented('Show', [{ value: 'todate', label: 'To date' }, { value: 'months', label: 'Month by month' }], this.view)}</div>
+          <div id="legend-todate" ${this.view === 'todate' ? '' : 'hidden'}>${UI.paceLegend(through)}</div>
+        </div>
+        <div id="v-months" ${this.view === 'months' ? '' : 'hidden'}>
+          ${UI.monthlyTable(ctx, Calc.ordered(ctx, inds), scope, {
+            name: (ind) => `<button type="button" class="link-btn" data-detail="${ind.id}">${UI.indName(ind, 0)}</button>`,
+            attrs: (ind) => { const r = rows.find((x) => x.ind.id === ind.id); return `data-status="${r ? r.ev.status : ''}" data-name="${esc(ind.name.toLowerCase())}"`; },
+            monthHead: (label, m) => (m <= Math.min(cur, 11) ? `<a href="${pageUrl(`report?month=${m}`)}">${label}</a>` : label),
+            cellLink: (ind, m) => pageUrl(`report?month=${m}&focus=${ind.id}`),
+            steps: true,
+          })}
+          <p class="report-note">Your monthly targets${user.area ? ` for ${esc(user.area)}` : ''} next to what you reported. ${UI.monthlyNote} Select a number to open that month's report.</p>
+        </div>
+        <div id="v-todate" ${this.view === 'todate' ? '' : 'hidden'}><div class="table-wrap table-tall"><table class="table table-hover table-fit">
           <thead><tr>
             <th>Indicator</th>
             <th class="num">Annual target</th>
@@ -101,7 +116,7 @@ VIEWS['my-targets'] = {
               <td>${UI.statusChip(r.ev.status)}</td>
               <td class="actions"><a class="btn btn-ghost btn-small" href="${pageUrl(`report?month=${r.reportMonth}&focus=${r.ind.id}`)}">${icon('edit', 15)}Report</a></td>
             </tr>`).join('')}
-          </tbody></table></div>
+          </tbody></table></div></div>
           <p class="filter-empty" hidden>No indicators match. Clear the search or pick another filter.</p>`
         : UI.empty('target', 'Nothing assigned yet', 'When your admin assigns indicators to you, they show up here with your monthly targets.')}
       </section>
@@ -109,14 +124,23 @@ VIEWS['my-targets'] = {
   },
   mount(root) {
     let filter = 'all'; let q = '';
+    // The filters and search apply to both tables.
     const apply = () => {
       let shown = 0;
-      $$('tbody tr', root).forEach((tr) => {
-        const ok = (filter === 'all' || tr.dataset.status === filter) && (!q || tr.dataset.name.includes(q));
-        tr.hidden = !ok; if (ok) shown++;
+      $$('#v-todate tbody tr, #v-months tbody tr', root).forEach((el) => {
+        const ok = (filter === 'all' || el.dataset.status === filter) && (!q || el.dataset.name.includes(q));
+        el.hidden = !ok; if (ok && el.closest(`#v-${this.view}`)) shown++;
       });
       const e = $('.filter-empty', root); if (e) e.hidden = shown > 0;
     };
+    const views = $('#ind-view', root);
+    if (views) UI.bindSegmented(views, (v) => {
+      this.view = v; kept.set('my-targets', v);
+      $('#v-todate', root).hidden = v !== 'todate'; $('#legend-todate', root).hidden = v !== 'todate';
+      $('#v-months', root).hidden = v !== 'months';
+      apply();
+    });
+    UI.fitMonths(root);
     const flt = $('#flt', root); if (flt) UI.bindSegmented(flt, (v) => { filter = v; apply(); });
     const qi = $('#q', root); if (qi) qi.addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
     $$('[data-detail]', root).forEach((b) => b.addEventListener('click', () =>

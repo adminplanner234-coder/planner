@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -16,8 +17,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  * Ids are short text ids like "u1", the same as in the prototype.
  */
 #[Table(keyType: 'string', incrementing: false)]
-#[Fillable(['id', 'name', 'username', 'area', 'email', 'password', 'division', 'role', 'active', 'prefs'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['id', 'name', 'username', 'area', 'email', 'password', 'issued_password', 'division', 'role', 'active', 'prefs'])]
+#[Hidden(['password', 'issued_password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -43,6 +44,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'issued_password' => 'encrypted',
             'active' => 'boolean',
             'prefs' => 'array',
         ];
@@ -85,6 +87,23 @@ class User extends Authenticatable
     public function personKey(): string
     {
         return mb_strtolower(trim($this->email));
+    }
+
+    /**
+     * The password an admin gave this employee, for the Users screen. It's empty for admins, who choose their
+     * own, and when it isn't known: it was set before it was kept, or encrypted with another APP_KEY.
+     */
+    public function issuedPassword(): string
+    {
+        if ($this->isAdmin()) {
+            return '';
+        }
+
+        try {
+            return (string) $this->issued_password;
+        } catch (DecryptException) {
+            return '';
+        }
     }
 
     /**

@@ -116,7 +116,9 @@ const api = (() => {
 
     // A person and all of their accounts, saved together: { name, email, division, role, accounts: [{ id?, username, area, password?, active }] }
     savePerson: (person) => call('PUT', 'people', person),
-    // One email with the details of each account: [{ id, password }]. A password is only known right after it's set.
+    // The current passwords of these employee accounts, for the edit form: { id: password }, '' for one that isn't known.
+    accountPasswords: (userIds) => get(`people/passwords?${userIds.map((id) => `ids[]=${encodeURIComponent(id)}`).join('&')}`),
+    // One email with the details of each account: [{ id, password }].
     sendCredentials: (accounts) => post('people/send-credentials', {
       userIds: accounts.map((u) => u.id),
       passwords: Object.fromEntries(accounts.filter((u) => u.password).map((u) => [u.id, u.password])),
