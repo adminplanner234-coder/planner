@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
 
 return [
 
@@ -112,6 +113,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('SUPABASE_DB_SSLMODE', 'require'),
+            // One trip to the server for each query instead of three, since it can be far away.
+            'options' => extension_loaded('pdo_pgsql') ? [Pgsql::ATTR_DISABLE_PREPARES => true] : [],
         ],
 
         'sqlsrv' => [

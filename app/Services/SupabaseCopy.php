@@ -84,22 +84,20 @@ class SupabaseCopy
      */
     private function replace(ConnectionInterface $supabase, Collection $rows): array
     {
-        foreach (array_reverse(self::TABLES) as $table) {
-            $supabase->table($table)->delete();
-        }
-
-        $copied = [];
+        $supabase->unprepared(collect(self::TABLES)->reverse()->map(fn (string $table) => "delete from {$table}")->implode('; '));
         foreach ($rows as $table => $all) {
-            foreach ($all->chunk(500) as $chunk) {
+            foreach ($all->chunk(1000) as $chunk) {
                 $supabase->table($table)->insert($chunk->map(fn (object $row) => (array) $row)->values()->all());
             }
-            if (isset($all->first()->seq)) {
-                $this->continueNumbering($supabase, $table);
-            }
-            $copied[$table] = $supabase->table($table)->count();
+        }
+        $this->continueNumbering($supabase, $rows->filter(fn (Collection $all) => isset($all->first()->seq))->keys());
+
+        $counts = $supabase->query();
+        foreach (self::TABLES as $table) {
+            $counts->selectSub($supabase->table($table)->selectRaw('count(*)'), $table);
         }
 
-        return $copied;
+        return array_map(intval(...), (array) $counts->first());
     }
 
     /**
@@ -125,11 +123,13 @@ class SupabaseCopy
 
     /**
      * New rows get the next number after the copied ones, in case Supabase ever becomes the main database.
+     *
+     * @param  Collection<int, string>  $tables
      */
-    private function continueNumbering(ConnectionInterface $supabase, string $table): void
+    private function continueNumbering(ConnectionInterface $supabase, Collection $tables): void
     {
         if ($supabase->getDriverName() === 'pgsql') {
-            $supabase->statement("select setval(pg_get_serial_sequence('{$table}', 'seq'), max(seq)) from {$table}");
+            $supabase->unprepared($tables->map(fn (string $table) => "select setval(pg_get_serial_sequence('{$table}', 'seq'), max(seq)) from {$table}")->implode('; '));
         }
     }
 }
