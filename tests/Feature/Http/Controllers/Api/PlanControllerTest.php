@@ -1,0 +1,42 @@
+<?php
+
+namespace Tests\Feature\Http\Controllers\Api;
+
+use App\Models\Activity;
+use App\Models\Allocation;
+use App\Models\Indicator;
+use App\Models\Plan;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PlanControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_plan_summary_counts_a_person_with_two_assigned_areas_once(): void
+    {
+        $indicator = Indicator::factory()->create();
+        $tubigon = User::factory()->create(['email' => 'maria.santos@demo.local', 'area' => 'NC Tubigon']);
+        $ubay = User::factory()->create(['email' => 'maria.santos@demo.local', 'area' => 'NC Ubay']);
+        $ana = User::factory()->create();
+        foreach ([$tubigon, $ubay, $ana] as $user) {
+            Allocation::factory()->forIndicator($indicator)->create(['user_id' => $user->id]);
+        }
+
+        $this->actingAs(User::factory()->admin()->create())->getJson(route('api.plans.index'))
+            ->assertOk()
+            ->assertJsonPath('0.staff', 2);
+    }
+
+    public function test_deleting_a_draft_plan_deletes_its_activities(): void
+    {
+        $plan = Plan::factory()->draft()->create();
+        $activity = Activity::factory()->create(['plan_year' => $plan->year]);
+
+        $this->actingAs(User::factory()->admin()->create())->deleteJson(route('api.plans.destroy', $plan->year))->assertOk();
+
+        $this->assertModelMissing($plan);
+        $this->assertModelMissing($activity);
+    }
+}

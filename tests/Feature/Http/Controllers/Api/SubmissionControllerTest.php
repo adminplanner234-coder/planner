@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature\Http\Controllers\Api;
+
+use App\Models\Indicator;
+use App\Models\Plan;
+use App\Models\ProofFile;
+use App\Models\Submission;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SubmissionControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['tracker.demo_today' => '2027-05-12']);
+    }
+
+    public function test_employee_submits_a_report_and_the_admins_are_notified(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $employee = User::factory()->create();
+        $indicator = Indicator::factory()->create();
+
+        $this->actingAs($employee)->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 9, 'remarks' => 'Two seminars', 'attachments' => []]],
+            'submit' => true,
+        ])->assertOk()->assertExactJson(['changed' => 1]);
+
+        $this->assertDatabaseHas('submissions', ['user_id' => $employee->id, 'indicator_id' => $indicator->id, 'month' => 3, 'value' => 9, 'remarks' => 'Two seminars', 'status' => 'submitted']);
+        $this->assertDatabaseHas('user_notifications', ['to_user_id' => $admin->id, 'type' => 'submitted', 'actor_id' => $employee->id, 'month' => 3]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'report.submitted', 'user_id' => $employee->id]);
+    }
+
+    public function test_report_waiting_for_approval_is_not_changed_by_another_save(): void
+    {
+        $employee = User::factory()->create();
+        $indicator = Indicator::factory()->create();
+        $submission = Submission::factory()->forIndicator($indicator)->submitted()->create(['user_id' => $employee->id, 'month' => 3, 'value' => 5]);
+
+        $this->actingAs($employee)->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 50, 'attachments' => []]],
+            'submit' => false,
+        ])->assertOk()->assertExactJson(['changed' => 0]);
+
+        $this->assertSame(5.0, $submission->fresh()->value);
+        $this->assertSame('submitted', $submission->fresh()->status);
+    }
+
+    public function test_percentage_above_100_returns_422_with_a_message(): void
+    {
+        $indicator = Indicator::factory()->percent()->create();
+
+        $this->actingAs(User::factory()->create())->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 1.2, 'attachments' => []]],
+            'submit' => false,
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Fix the highlighted numbers first. Use numbers only, and keep percentages at 100 or below.');
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
+    public function test_ended_plan_returns_422_and_keeps_its_reports_unchanged(): void
+    {
+        Plan::factory()->create(['year' => 2026]);
+        $indicator = Indicator::factory()->create(['plan_year' => 2026]);
+
+        $this->actingAs(User::factory()->create())
+            ->withSession(['tracker.year' => 2026])
+            ->postJson(route('api.submissions.batch'), [
+                'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 4, 'attachments' => []]],
+                'submit' => true,
+            ])->assertUnprocessable()
+            ->assertJsonPath('message', "The 2026 plan has ended, so its reports can't be changed.");
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
+    public function test_proof_files_uploaded_by_someone_else_are_not_attached(): void
+    {
+        $employee = User::factory()->create();
+        $indicator = Indicator::factory()->create();
+        $own = ProofFile::query()->create(['id' => 'fown', 'user_id' => $employee->id, 'path' => 'proofs/fown.pdf', 'name' => 'mine.pdf', 'size' => 10, 'mime' => 'application/pdf']);
+        $other = ProofFile::query()->create(['id' => 'fother', 'user_id' => User::factory()->create()->id, 'path' => 'proofs/fother.pdf', 'name' => 'theirs.pdf', 'size' => 10, 'mime' => 'application/pdf']);
+
+        $this->actingAs($employee)->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 2, 'attachments' => [['id' => $own->id], ['id' => $other->id]]]],
+            'submit' => false,
+        ])->assertOk();
+
+        $attachments = Submission::query()->sole()->attachments;
+        $this->assertSame(['fown'], array_column($attachments, 'id'));
+    }
+
+    public function test_returning_a_report_without_a_comment_returns_422(): void
+    {
+        $submission = Submission::factory()->submitted()->create();
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson(route('api.submissions.review'), ['ids' => [$submission->id], 'decision' => 'returned', 'comment' => ' '])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Add a comment so the employee knows what to fix.');
+
+        $this->assertSame('submitted', $submission->fresh()->status);
+    }
+
+    public function test_admin_approves_a_report_and_the_employee_is_notified(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $submission = Submission::factory()->submitted()->create();
+
+        $this->actingAs($admin)
+            ->postJson(route('api.submissions.review'), ['ids' => [$submission->id], 'decision' => 'approved'])
+            ->assertOk()
+            ->assertExactJson(['changed' => 1]);
+
+        $submission->refresh();
+        $this->assertSame('approved', $submission->status);
+        $this->assertSame($admin->id, $submission->reviewer_id);
+        $this->assertDatabaseHas('user_notifications', ['to_user_id' => $submission->user_id, 'type' => 'approved', 'actor_id' => $admin->id]);
+    }
+
+    public function test_employee_cannot_withdraw_someone_elses_report(): void
+    {
+        $submission = Submission::factory()->submitted()->create();
+
+        $this->actingAs(User::factory()->create())
+            ->postJson(route('api.submissions.withdraw', $submission->id))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Only reports that are waiting for approval can be withdrawn.');
+
+        $this->assertSame('submitted', $submission->fresh()->status);
+    }
+
+    public function test_admin_reopens_an_approved_report_for_correction(): void
+    {
+        $submission = Submission::factory()->approved()->create();
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson(route('api.submissions.reopen', $submission->id))
+            ->assertOk()
+            ->assertJsonPath('status', 'returned');
+
+        $this->assertDatabaseHas('user_notifications', ['to_user_id' => $submission->user_id, 'type' => 'reopened']);
+    }
+}
