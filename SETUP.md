@@ -257,6 +257,17 @@ TRACKER_DEMO_TODAY=           # blangko = ang tinuod nga petsa karon
 
 4. I-click ang **Deploy**. Kada push sa `main`, mo-deploy ug usab ang Vercel.
 
+Human ana, automatic na ang pag-update sa online:
+
+```bash
+git add -A
+git commit -m "Unsa ang giusab"
+git push
+```
+
+Ang `git push` moadto sa `main`, dayon si Vercel na ang mo-build. Kung mapakyas ang build, magpabilin ang daan nga bersyon.
+Dili apil sa push ang `.env` ug ang data sa MySQL.
+
 - Kung mag-usab ug environment variable, i-**Redeploy** para mo-epekto.
 - Kung naay bag-o nga migration, padagana una ni ayha i-push ang code:
   `SUPABASE_DB_HOST=ang-host php artisan migrate --database=supabase`
