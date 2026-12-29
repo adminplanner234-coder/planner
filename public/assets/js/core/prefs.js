@@ -10,6 +10,7 @@
 const DEFAULT_PREFS = {
   theme: 'light',          // light | dark | pink | system
   accent: 'blue',          // see ACCENTS
+  ownAccent: '',           // the accent the person picked themselves, to go back to after Soft pink
   font: 'default',         // see FONTS
   textSize: 100,           // percent: 90 | 100 | 112 | 125
   density: 'comfortable',  // comfortable | compact
@@ -53,6 +54,19 @@ const Prefs = {
     if (p.theme === 'dark') return true;
     if (p.theme === 'system') { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return false; } }
     return false;
+  },
+
+  /* What to save when a theme is picked. Soft pink also switches the accent to Rose, so the whole page is
+     pink; any other theme brings back the accent from before. Rose stays only if the person picked it. */
+  forTheme(theme) {
+    const p = this.current;
+    const own = p.ownAccent || (p.accent === 'rose' ? DEFAULT_PREFS.accent : p.accent);
+    return { theme, accent: theme === 'pink' ? 'rose' : p.accent === 'rose' ? own : p.accent, ownAccent: own };
+  },
+
+  /* What to save when an accent is picked. Rose is part of Soft pink, so there it isn't a choice to keep. */
+  forAccent(accent) {
+    return accent === 'rose' && this.current.theme === 'pink' ? { accent } : { accent, ownAccent: accent };
   },
 
   loadFont(id) {

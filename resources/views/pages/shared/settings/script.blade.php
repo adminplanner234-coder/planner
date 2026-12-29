@@ -84,7 +84,7 @@ VIEWS['settings'] = {
           </label>`).join('')}
         </div>
       </section>
-      <div><button type="button" class="btn btn-ghost" data-reset="theme,accent,font">${icon('refresh', 16)}Reset appearance to default</button></div>`;
+      <div><button type="button" class="btn btn-ghost" data-reset="theme,accent,ownAccent,font">${icon('refresh', 16)}Reset appearance to default</button></div>`;
   },
 
   /* ---------------- Display ---------------- */
@@ -250,14 +250,14 @@ VIEWS['settings'] = {
     // Radio choices: theme, accent, font, density, sidebar, motion, time format
     $$('input[type=radio][name]', root).forEach((r) => r.addEventListener('change', () => {
       if (!r.checked) return;
-      // Picking Soft pink also switches the accent to Rose, so the whole page is pink. It can be changed after.
-      if (r.name === 'theme' && r.value === 'pink' && Prefs.current.accent !== 'rose') {
-        save({ theme: 'pink', accent: 'rose' }).then(() => {
-          const sw = $('input[name="accent"][value="rose"]', root); if (sw) sw.checked = true;
+      if (r.name === 'theme') {
+        // The accent can change with the theme, so its choice is updated too.
+        save(Prefs.forTheme(r.value)).then(() => {
+          const sw = $(`input[name="accent"][value="${Prefs.current.accent}"]`, root); if (sw) sw.checked = true;
         });
         return;
       }
-      save({ [r.name]: r.value });
+      save(r.name === 'accent' ? Prefs.forAccent(r.value) : { [r.name]: r.value });
     }));
     // Text size buttons
     $$('[data-pref] .segmented', root).forEach((seg) => {

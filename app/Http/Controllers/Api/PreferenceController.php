@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 class PreferenceController extends Controller
 {
     /** The settings a person can change. */
-    public const KEYS = ['theme', 'accent', 'font', 'textSize', 'density', 'sidebar', 'motion', 'dateFormat', 'timeFormat', 'startPage', 'notify'];
+    public const KEYS = ['theme', 'accent', 'ownAccent', 'font', 'textSize', 'density', 'sidebar', 'motion', 'dateFormat', 'timeFormat', 'startPage', 'notify'];
 
     /**
      * PATCH /api/me/preferences { ...changed settings }
