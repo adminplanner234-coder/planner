@@ -5,9 +5,10 @@
 /* ---------------------------------------------------------------- */
 VIEWS['my-report'] = {
   title: 'My report',
+  periods() { return [...Calc.periods(), { id: 'months', label: `Full year ${CONFIG.planYear}, month by month`, from: 0, to: 11 }]; },
   render(params) {
     const ctx = App.ctx; const user = App.user;
-    const periods = [...Calc.periods(), { id: 'months', label: `Full year ${CONFIG.planYear}, month by month`, from: 0, to: 11 }];
+    const periods = this.periods();
     const period = periods.find((p) => p.id === params.period) || periods[0];
     const byMonth = period.id === 'months';
     const last = lastClosedMonth();
@@ -55,7 +56,8 @@ VIEWS['my-report'] = {
       </article>`;
   },
   mount(root, params) {
-    const periods = Calc.periods();
+    UI.fitTables(root);
+    const periods = this.periods();
     const period = periods.find((p) => p.id === params.period) || periods[0];
     $('#period', root).addEventListener('change', (e) => { App.go(pageUrl('my-report?period=' + e.target.value)); });
     $('#print', root).addEventListener('click', () => printReport(`Accomplishment report - ${App.user.name} - ${period.label}`));

@@ -121,10 +121,13 @@ const UI = {
       `<button type="button" role="radio" aria-checked="${o.value === value}" class="seg ${o.value === value ? 'is-on' : ''}" data-value="${esc(o.value)}">${o.label}${o.count !== undefined ? `<span class="seg-count">${o.count}</span>` : ''}</button>`).join('')}</div>`;
   },
 
+  /* onChange can return false to keep the button that was on (e.g. staying with unsaved changes). */
   bindSegmented(root, onChange) {
+    const mark = (b) => $$('.seg', root).forEach((x) => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-checked', x === b); });
     $$('.seg', root).forEach((b) => b.addEventListener('click', () => {
-      $$('.seg', root).forEach((x) => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-checked', x === b); });
-      onChange(b.dataset.value);
+      const before = $('.seg.is-on', root);
+      mark(b);
+      if (onChange(b.dataset.value) === false) mark(before);
     }));
   },
 
@@ -222,10 +225,12 @@ const UI = {
   bindPeriodFilter(root, { onMode, onMonth }) {
     const box = $('#period-filter', root);
     if (!box) return;
-    UI.bindSegmented(box, (mode) => { const m = $('#pf-month-wrap', box); if (m) m.hidden = mode !== 'month'; onMode(mode); });
+    UI.bindSegmented(box, (mode) => { const m = $('#pf-month-wrap', box); if (m) m.hidden = mode !== 'month'; return onMode(mode); });
     const m = $('#pf-month', box); if (m) m.addEventListener('change', () => onMonth(Number(m.value)));
     $('#pf-year', box).addEventListener('change', async (e) => {
-      await api.setYear(Number(e.target.value));
+      if (App.beforeLeave && !App.beforeLeave()) { e.target.value = String(ctx.year); return; }
+      try { await api.setYear(Number(e.target.value)); }
+      catch (ex) { e.target.value = String(ctx.year); throw ex; } // back to the year still showing
       toast(`Now viewing the ${e.target.value} plan`);
       App.render({ quiet: true }); // stays at the same place on the page
     });
@@ -545,7 +550,7 @@ const UI = {
 
   /* One stacked bar of indicator status counts, with a legend that names each part. */
   statusStack(counts) {
-    const order = ['on', 'risk', 'behind', 'nodata'];
+    const order = ['on', 'risk', 'behind', 'nodata', ...(counts.notarget ? ['notarget'] : [])];
     const total = order.reduce((a, k) => a + (counts[k] || 0), 0) || 1;
     return `<div class="stack" role="img" aria-label="${esc(order.map((k) => `${STATUS[k].label}: ${counts[k] || 0}`).join(', '))}">
       ${order.filter((k) => counts[k]).map((k) => `<span class="stack-seg seg-${STATUS[k].tone}" style="flex:${counts[k]}" data-tip="${esc(`${STATUS[k].label}: ${counts[k]} of ${total} indicators`)}"></span>`).join('')}

@@ -104,19 +104,21 @@ const App = {
     });
   },
 
-  /* Go to an address. Another filter of this page redraws it; another page loads it. */
+  /* Go to an address. Another filter of this page redraws it; another page loads it.
+     Returns false when the person stays to finish their unsaved changes. */
   go(url) {
     const u = new URL(url, location.href);
-    if (App.beforeLeave && !App.beforeLeave()) return;
+    if (App.beforeLeave && !App.beforeLeave()) return false;
     if (u.pathname === location.pathname) {
       if (u.href !== location.href) history.pushState(null, '', u.href);
       App.render();
-      return;
+      return true;
     }
     App.leaving = true;
     App.busy(true);
     App.markNav(u.pathname);
     location.href = u.href;
+    return true;
   },
 
   /* The thin bar at the top while a page or its data loads. */
@@ -240,7 +242,8 @@ const App = {
     main.addEventListener('click', (e) => { if (e.target.closest('form')) App.pageEdited = true; });
     $('#year-pick').addEventListener('change', async (e) => {
       if (App.beforeLeave && !App.beforeLeave()) { e.target.value = String(App.ctx.year); return; }
-      await api.setYear(Number(e.target.value));
+      try { await api.setYear(Number(e.target.value)); }
+      catch (ex) { e.target.value = String(App.ctx.year); throw ex; } // back to the year still showing
       toast(`Now viewing the ${e.target.value} plan`);
       App.refresh();
     });

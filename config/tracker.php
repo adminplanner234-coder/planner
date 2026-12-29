@@ -39,6 +39,7 @@ return [
 
     // Proof files: largest upload in megabytes and longest description.
     // Vercel refuses anything over 4.5 MB, so it's 4 there (set in Dockerfile.vercel).
+    // If PHP allows less (upload_max_filesize in php.ini), the tracker uses and shows that limit.
     'max_file_mb' => (int) env('TRACKER_MAX_FILE_MB', 10),
     'max_file_description' => 200,
 

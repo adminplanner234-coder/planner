@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Tests\TestCase;
 
 class PersonControllerTest extends TestCase
@@ -79,6 +80,36 @@ class PersonControllerTest extends TestCase
 
         $this->assertDatabaseMissing('users', ['name' => 'Lea Ramos']);
         $this->assertDatabaseEmpty('audit_logs');
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string}>
+     */
+    public static function peopleWithAMistake(): array
+    {
+        return [
+            'no name' => [['name' => ' '], 'Enter the full name.'],
+            'name too long to save' => [['name' => str_repeat('a', 256)], 'Use a shorter name.'],
+            'email without a domain' => [['email' => 'lea.ramos'], 'Enter a valid email address.'],
+            'email with two dots in a row' => [['email' => 'lea.ramos@demo..local'], 'Enter a valid email address.'],
+            'email with a dot before the @' => [['email' => 'lea.ramos.@demo.local'], 'Enter a valid email address.'],
+            'email too long to save' => [['email' => 'lea@'.str_repeat('demo.', 51).'local'], 'Enter a valid email address.'],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $mistake
+     */
+    #[DataProvider('peopleWithAMistake')]
+    public function test_mistake_in_the_name_or_email_returns_422_and_saves_nothing(array $mistake, string $message): void
+    {
+        $this->actingAs(User::factory()->admin()->create())->putJson(route('api.people.update'), $this->person([
+            $this->account('learamosncUbay', 'NC Ubay', 'ubay-pass-1'),
+        ], $mistake))
+            ->assertUnprocessable()
+            ->assertExactJson(['message' => $message]);
+
+        $this->assertDatabaseMissing('users', ['username' => 'learamosncUbay']);
     }
 
     public function test_area_can_be_added_to_someone_who_already_has_an_account(): void
@@ -297,6 +328,20 @@ class PersonControllerTest extends TestCase
             ->assertJsonPath('message', "The mail server couldn't be reached or didn't accept the email. Check the internet connection and the MAIL_ settings in the .env file.");
 
         Exceptions::assertReported(TransportException::class);
+        $this->assertDatabaseEmpty('audit_logs');
+    }
+
+    public function test_sending_sign_in_details_to_an_address_that_cannot_get_email_returns_422(): void
+    {
+        Exceptions::fake();
+        $user = User::factory()->create(['email' => 'lea.ramos@demo..local']); // saved before addresses were checked this closely
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson(route('api.people.credentials'), ['userIds' => [$user->id]])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', "An email can't be sent to lea.ramos@demo..local. Check the address for typing mistakes.");
+
+        Exceptions::assertReported(RfcComplianceException::class);
         $this->assertDatabaseEmpty('audit_logs');
     }
 

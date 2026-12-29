@@ -122,7 +122,9 @@ class IndicatorController extends Controller
             }
             $others = array_values(array_filter($linked, fn ($c) => $c['id'] !== $id));
             if ($others) {
-                $changes[] = 'also updated '.implode(', ', array_map(fn ($c) => trim($c['name'])." {$show($c['from'])} → {$show($c['to'])}", $others));
+                $types = array_column($indicators, 'type', 'id');
+                $showOther = fn (array $c, ?float $v) => $v === null ? 'none' : Format::value($types[$c['id']], $v);
+                $changes[] = 'also updated '.implode(', ', array_map(fn ($c) => trim($c['name'])." {$showOther($c, $c['from'])} → {$showOther($c, $c['to'])}", $others));
             }
             $saved = $indicators[$index];
             DB::transaction(function () use ($plan, $saved, $linked) {

@@ -11,7 +11,7 @@ VIEWS['review'] = {
     return { tab: params.tab || 'submitted', div: params.div || 'all', month: params.month ?? 'all', q: params.q || '' };
   },
 
-  /* The reports on this tab that pass the filters. The search matches the employee, division,
+  /* The reports on this tab that pass the filters. The search matches the employee, area, division,
      indicator, month, remarks and the admin's comment; every word typed has to match. */
   filtered(ctx, f) {
     let list = ctx.submissions.filter((s) => s.status !== 'draft' && (f.tab === 'all' || s.status === f.tab));
@@ -21,7 +21,7 @@ VIEWS['review'] = {
     if (words.length) {
       list = list.filter((s) => {
         const u = Calc.user(ctx, s.userId) || {}; const ind = Calc.byId(ctx, s.indicatorId) || {};
-        const hay = [u.name, u.division, ind.name, MONTHS_LONG[s.month], s.remarks, s.comment].join(' ').toLowerCase();
+        const hay = [u.name, u.area, u.division, ind.name, MONTHS_LONG[s.month], s.remarks, s.comment].join(' ').toLowerCase();
         return words.every((w) => hay.includes(w));
       });
     }
@@ -115,8 +115,11 @@ VIEWS['review'] = {
         const ids = $$('.pick:checked', root).map((c) => c.value);
         const ok = await confirmDialog({ title: `Approve ${plural(ids.length, 'report')}?`, message: 'Approved reports count toward accomplishments and are locked for staff.', confirmLabel: `Approve ${ids.length}` });
         if (!ok) return;
-        await api.reviewSubmissions(ids, 'approved', '');
-        toast(`Approved ${plural(ids.length, 'report')}`); App.refresh();
+        const { changed } = await api.reviewSubmissions(ids, 'approved', '');
+        // Some may have been withdrawn, or reviewed by another admin, since the list was drawn.
+        if (changed) toast(`Approved ${plural(changed, 'report')}`);
+        if (changed < ids.length) toast(`${plural(ids.length - changed, 'report')} ${ids.length - changed === 1 ? "isn't" : "aren't"} waiting for approval anymore.`, 'error');
+        App.refresh();
       });
       $$('[data-review]', root).forEach((b) => b.addEventListener('click', () => ReviewPopup.open(b.dataset.review)));
     };

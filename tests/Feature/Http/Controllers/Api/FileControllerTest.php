@@ -6,7 +6,9 @@ use App\Models\ProofFile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 class FileControllerTest extends TestCase
@@ -50,12 +52,52 @@ class FileControllerTest extends TestCase
 
     public function test_file_that_could_not_be_saved_returns_422_and_is_not_listed(): void
     {
+        Exceptions::fake();
         Storage::shouldReceive('disk->putFileAs')->andReturnFalse();
 
         $this->actingAs(User::factory()->create())->post(route('api.files.store'), [
             'file' => UploadedFile::fake()->create('memo.pdf', 5, 'application/pdf'),
         ], ['Accept' => 'application/json'])->assertUnprocessable()
             ->assertJsonPath('message', 'memo.pdf could not be saved. Try again.');
+
+        $this->assertDatabaseCount('proof_files', 0);
+        Exceptions::assertReported(RuntimeException::class);
+    }
+
+    public function test_file_over_the_size_limit_returns_422_and_names_the_limit(): void
+    {
+        config(['tracker.max_file_mb' => 1]);
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->create())->post(route('api.files.store'), [
+            'file' => UploadedFile::fake()->create('scan.pdf', 1025, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable()
+            ->assertJsonPath('message', 'scan.pdf is larger than 1 MB. Attach a smaller file.');
+
+        $this->assertDatabaseCount('proof_files', 0);
+    }
+
+    public function test_file_refused_by_php_for_its_size_returns_422_and_names_the_limit(): void
+    {
+        config(['tracker.max_file_mb' => 1]);
+        Storage::fake('local');
+        $refused = new UploadedFile(UploadedFile::fake()->create('scan.pdf')->getPathname(), 'scan.pdf', 'application/pdf', UPLOAD_ERR_INI_SIZE, true);
+
+        $this->actingAs(User::factory()->create())->post(route('api.files.store'), ['file' => $refused], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'scan.pdf is larger than 1 MB. Attach a smaller file.');
+
+        $this->assertDatabaseCount('proof_files', 0);
+    }
+
+    public function test_upload_that_broke_off_returns_422_and_asks_to_try_again(): void
+    {
+        Storage::fake('local');
+        $partial = new UploadedFile(UploadedFile::fake()->create('scan.pdf')->getPathname(), 'scan.pdf', 'application/pdf', UPLOAD_ERR_PARTIAL, true);
+
+        $this->actingAs(User::factory()->create())->post(route('api.files.store'), ['file' => $partial], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'The file could not be uploaded. Try again.');
 
         $this->assertDatabaseCount('proof_files', 0);
     }

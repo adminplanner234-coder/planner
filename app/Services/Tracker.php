@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserNotification;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -78,6 +79,15 @@ class Tracker
     public function newId(string $prefix): string
     {
         return $prefix.base_convert((string) (int) floor(microtime(true) * 1000), 10, 36).Str::lower(Str::random(4));
+    }
+
+    /**
+     * The largest proof file that can be uploaded, in megabytes: the tracker's own limit, or the server's
+     * (upload_max_filesize and post_max_size in php.ini) when that is smaller.
+     */
+    public function maxFileMb(): int
+    {
+        return (int) max(1, min((int) config('tracker.max_file_mb'), floor(UploadedFile::getMaxFilesize() / 1048576)));
     }
 
     /* ---------------- Plan years ---------------- */

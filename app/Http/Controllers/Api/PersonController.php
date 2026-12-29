@@ -13,7 +13,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
+use Symfony\Component\Mailer\Exception\InvalidArgumentException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 /**
  * People and their accounts (admins only). Only admins create accounts and set passwords.
@@ -94,6 +97,10 @@ class PersonController extends Controller
             report($e);
 
             throw new TrackerException("The mail server couldn't be reached or didn't accept the email. Check the internet connection and the MAIL_ settings in the .env file.", 502);
+        } catch (InvalidArgumentException|RfcComplianceException $e) {
+            report($e);
+
+            throw new TrackerException("An email can't be sent to {$accounts->first()->email}. Check the address for typing mistakes.");
         }
         foreach ($accounts as $account) {
             $this->tracker->log('user.credentials', ['aboutUserId' => $account->id, 'aboutName' => $account->name], $account->email);
@@ -115,7 +122,11 @@ class PersonController extends Controller
         if ($person['name'] === '') {
             throw new TrackerException('Enter the full name.');
         }
-        if (! preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $person['email'])) {
+        if (mb_strlen($person['name']) > 255) {
+            throw new TrackerException('Use a shorter name.');
+        }
+        if (! preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $person['email'])
+            || Validator::make($person, ['email' => ['email', 'max:255']])->fails()) {
             throw new TrackerException('Enter a valid email address.');
         }
 

@@ -228,6 +228,7 @@ function toast(message, kind = 'ok') {
     box.setAttribute('aria-live', 'polite');
     document.body.appendChild(box);
   }
+  if ($$('.toast:not(.leaving)', box).some((x) => x.textContent === String(message))) return; // already showing
   const t = document.createElement('div');
   t.className = `toast toast-${kind}`;
   t.innerHTML = `${icon(kind === 'error' ? 'alert' : 'check', 18)}<span>${esc(message)}</span>`;

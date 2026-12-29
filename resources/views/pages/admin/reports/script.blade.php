@@ -107,6 +107,7 @@ VIEWS['reports'] = {
   },
   mount(root, params) {
     const ctx = App.ctx;
+    UI.fitTables(root);
     const go = (patch) => { App.go(hashWith('reports', { period: params.period, div: params.div, view: params.view, ...patch })); };
     // A full year opens month by month, and one month has no months to list. The buttons can still change it after.
     $('#r-period', root).addEventListener('change', (e) => {

@@ -14,6 +14,16 @@ const MAX_FILE_DESC = APP.config.maxFileDescription; // characters in a proof fi
 const api = (() => {
   const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 
+  const fail = (message, details = {}) => Object.assign(new Error(message), { fromApi: true }, details);
+
+  /* A form shows its own error message. Anything else that fails (approving, publishing, deleting...)
+     shows it here, so a button never looks like it did nothing. */
+  window.addEventListener('unhandledrejection', (e) => {
+    if (!e.reason || !e.reason.fromApi) return;
+    e.preventDefault();
+    toast(e.reason.message, 'error');
+  });
+
   async function call(method, path, body) {
     const opts = {
       method,
@@ -24,20 +34,35 @@ const api = (() => {
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     let res;
     try { res = await fetch(`${APP.base}/api/${path}`, opts); }
-    catch (e) { throw new Error("Can't reach the server. Check that it's running, then try again."); }
+    catch (e) { throw fail("Can't reach the server. Check that it's running, then try again."); }
+    // The server refuses very large uploads before the tracker sees them.
+    if (res.status === 413) throw fail('That file is too large to upload. Attach a smaller file.');
     // Signed out (or the page was open too long): go back to the sign-in page.
     if (res.status === 401 || res.status === 419) {
+      App.leaving = true;
       location.href = APP.loginUrl;
-      throw new Error('Sign in again to continue.');
+      throw fail('Sign in again to continue.');
     }
     const data = await res.json().catch(() => null);
     // Some errors also say which part of the form to fix, e.g. { message, row, field }.
-    if (!res.ok) throw Object.assign(new Error((data && data.message) || 'Something went wrong. Try again.'), { row: data && data.row, field: data && data.field });
+    if (!res.ok) {
+      const message = data && data.message && data.message !== 'Server Error' ? data.message : 'Something went wrong on the server. Try again.';
+      throw fail(message, { row: data && data.row, field: data && data.field });
+    }
     if (method !== 'GET') api.changed();
     return data;
   }
+  /* Changes on their way to the server. Pressing a button twice sends the change once: the second press
+     waits for the same answer, so nothing is added or submitted twice. */
+  const sending = new Map();
+  function send(method, path, body) {
+    if (body instanceof FormData) return call(method, path, body);
+    const key = `${method} ${path} ${JSON.stringify(body)}`;
+    if (!sending.has(key)) sending.set(key, call(method, path, body).finally(() => sending.delete(key)));
+    return sending.get(key);
+  }
   const get = (path) => call('GET', path);
-  const post = (path, body = {}) => call('POST', path, body);
+  const post = (path, body = {}) => send('POST', path, body);
 
   /* Several tabs or computers can have the tracker open at once. Each save tells the other tabs
      in this browser right away, and every open page also checks the server now and then, so the
@@ -56,10 +81,10 @@ const api = (() => {
     /* ---------------- Plan years (admins) ---------------- */
 
     createPlan: ({ year, fromYear, baselines = {}, keepStaff }) => post('plans', { year, fromYear, baselines, keepStaff }),
-    setPlanStatus: (y, status) => call('PATCH', `plans/${y}`, { status }),
+    setPlanStatus: (y, status) => send('PATCH', `plans/${y}`, { status }),
     planSummaries: () => get('plans'),
     planData: (y) => get(`plans/${y}`),
-    deletePlan: (y) => call('DELETE', `plans/${y}`),
+    deletePlan: (y) => send('DELETE', `plans/${y}`),
 
     /* ---------------- Monthly reports ---------------- */
 
@@ -91,9 +116,9 @@ const api = (() => {
 
     /* ---------------- Personal settings ---------------- */
 
-    savePreferences: (patch) => call('PATCH', 'me/preferences', patch),
+    savePreferences: (patch) => send('PATCH', 'me/preferences', patch),
     resetPreferences: (keys) => post('me/preferences/reset', { keys }),
-    updateProfile: ({ name }) => call('PATCH', 'me', { name }),
+    updateProfile: ({ name }) => send('PATCH', 'me', { name }),
     changePassword: (current, next) => post('me/password', { current, next }),
 
     /* ---------------- Notifications ---------------- */
@@ -102,20 +127,20 @@ const api = (() => {
 
     /* ---------------- Indicators & targets (admins) ---------------- */
 
-    saveIndicator: (ind) => (ind.id ? call('PUT', `indicators/${encodeURIComponent(ind.id)}`, ind) : post('indicators', ind)),
-    deleteIndicator: (id) => call('DELETE', `indicators/${encodeURIComponent(id)}`),
-    saveAllocation: (indicatorId, allocation) => call('PUT', `allocations/${encodeURIComponent(indicatorId)}`, { allocation }),
+    saveIndicator: (ind) => (ind.id ? send('PUT', `indicators/${encodeURIComponent(ind.id)}`, ind) : post('indicators', ind)),
+    deleteIndicator: (id) => send('DELETE', `indicators/${encodeURIComponent(id)}`),
+    saveAllocation: (indicatorId, allocation) => send('PUT', `allocations/${encodeURIComponent(indicatorId)}`, { allocation }),
 
     /* ---------------- Activities & budget ---------------- */
 
     // { id?, activity, from, to, allocations: [{ id?, uacs, amount, source }] }
-    saveActivity: (a) => (a.id ? call('PUT', `activities/${encodeURIComponent(a.id)}`, a) : post('activities', a)),
-    deleteActivity: (id) => call('DELETE', `activities/${encodeURIComponent(id)}`),
+    saveActivity: (a) => (a.id ? send('PUT', `activities/${encodeURIComponent(a.id)}`, a) : post('activities', a)),
+    deleteActivity: (id) => send('DELETE', `activities/${encodeURIComponent(id)}`),
 
     /* ---------------- Users (admins) ---------------- */
 
     // A person and all of their accounts, saved together: { name, email, division, role, accounts: [{ id?, username, area, password?, active }] }
-    savePerson: (person) => call('PUT', 'people', person),
+    savePerson: (person) => send('PUT', 'people', person),
     // The current passwords of these employee accounts, for the edit form: { id: password }, '' for one that isn't known.
     accountPasswords: (userIds) => get(`people/passwords?${userIds.map((id) => `ids[]=${encodeURIComponent(id)}`).join('&')}`),
     // One email with the details of each account: [{ id, password }].

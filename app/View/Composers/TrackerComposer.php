@@ -52,7 +52,7 @@ class TrackerComposer
                 'planYear' => ($user ? $this->tracker->year($user) : $coverYear) ?? $this->tracker->thisYear(),
                 'demoToday' => config('tracker.demo_today') ?: null,
                 'reportDueDay' => (int) config('tracker.report_due_day'),
-                'maxFileMb' => (int) config('tracker.max_file_mb'),
+                'maxFileMb' => $this->tracker->maxFileMb(),
                 'maxFileDescription' => (int) config('tracker.max_file_description'),
                 'assignedAreas' => config('tracker.assigned_areas'),
                 'budgetSources' => config('tracker.budget_sources'),

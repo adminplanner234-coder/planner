@@ -64,6 +64,36 @@ class SubmissionControllerTest extends TestCase
         $this->assertDatabaseCount('submissions', 0);
     }
 
+    public function test_draft_with_only_remarks_is_saved_without_a_number(): void
+    {
+        $employee = User::factory()->create();
+        $indicator = Indicator::factory()->create();
+
+        $this->actingAs($employee)->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => null, 'remarks' => 'Waiting for the final count', 'attachments' => []]],
+            'submit' => false,
+        ])->assertOk()->assertExactJson(['changed' => 1]);
+
+        $this->assertDatabaseHas('submissions', ['user_id' => $employee->id, 'indicator_id' => $indicator->id, 'month' => 3, 'value' => null, 'remarks' => 'Waiting for the final count', 'status' => 'draft']);
+    }
+
+    public function test_submitting_a_report_without_a_number_returns_422_and_saves_nothing(): void
+    {
+        $withNumber = Indicator::factory()->create();
+        $withoutNumber = Indicator::factory()->create();
+
+        $this->actingAs(User::factory()->create())->postJson(route('api.submissions.batch'), [
+            'entries' => [
+                ['indicatorId' => $withNumber->id, 'month' => 3, 'value' => 4, 'attachments' => []],
+                ['indicatorId' => $withoutNumber->id, 'month' => 3, 'value' => null, 'remarks' => 'No count yet', 'attachments' => []],
+            ],
+            'submit' => true,
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Enter the number for each report before you submit it.');
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
     public function test_ended_plan_returns_422_and_keeps_its_reports_unchanged(): void
     {
         Plan::factory()->create(['year' => 2026]);

@@ -52,7 +52,9 @@ VIEWS['plans'] = {
   },
 
   async mount(root, params) {
-    const summaries = await api.planSummaries();
+    let summaries;
+    try { summaries = await api.planSummaries(); }
+    catch (ex) { $('#plan-table', root).innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
     const viewing = App.ctx.year;
     const nowYear = today().getFullYear();
     const statusChip = (p) => p.status === 'published'

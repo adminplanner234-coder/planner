@@ -131,7 +131,7 @@ VIEWS['dashboard'] = {
     const evals = inds.map((ind) => ({ ind, ev: Calc.evaluate(ctx, ind, scope, last) }));
     const leaves = evals.filter((x) => !x.ind.computed);
     const avg = Calc.averagePace(leaves.map((x) => x.ev));
-    const counts = { on: 0, risk: 0, behind: 0, nodata: 0 };
+    const counts = { on: 0, risk: 0, behind: 0, nodata: 0, notarget: 0 };
     leaves.forEach((x) => { if (counts[x.ev.status] !== undefined) counts[x.ev.status]++; });
     const inDiv = (uid) => div === 'all' || (Calc.user(ctx, uid) || {}).division === div;
     const pending = ctx.submissions.filter((s) => s.status === 'submitted' && inDiv(s.userId));

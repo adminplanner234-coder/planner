@@ -21,6 +21,15 @@ class TrackerException extends Exception
     }
 
     /**
+     * Messages like "Enter the indicator name." aren't errors of the system, so they stay out of the log.
+     * Returning false logs the rest (a mail server that can't be reached, say) the usual way.
+     */
+    public function report(): bool
+    {
+        return $this->status < 500;
+    }
+
+    /**
      * Render the exception as an HTTP response.
      */
     public function render(Request $request): JsonResponse

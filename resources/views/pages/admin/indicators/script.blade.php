@@ -177,6 +177,8 @@ VIEWS['indicators'] = {
       const type = $('#i-type', wrap).value; const c = $('#i-comp', wrap).value;
       const base = parseNum($('#i-base', wrap).value); const tgt = parseNum($('#i-target', wrap).value);
       const fromInput = (v) => v === null ? null : type === 'percent' ? v / 100 : v;
+      // The boxes show percentages with one decimal. One that wasn't touched keeps its exact value (71.43% stays 71.43%).
+      const value = (box, before) => (box.value === box.defaultValue && type === ind.type ? before : fromInput(parseNum(box.value)));
       let msg = '';
       const link = readLink();
       if (!$('#i-name', wrap).value.trim()) msg = 'Enter the indicator name.';
@@ -191,8 +193,8 @@ VIEWS['indicators'] = {
         category: $('#i-cat', wrap).value, division: $('#i-div', wrap).value, type,
         parentId: $('#i-parent', wrap).value || null,
         computed: c === 'none' ? null : c === 'sum' ? { kind: 'sum' } : { kind: 'ratio', num: $('#i-num', wrap).value, den: $('#i-den', wrap).value },
-        baseline: fromInput(base),
-        target: c === 'none' && !link ? fromInput(tgt) : ind.target,
+        baseline: value($('#i-base', wrap), ind.baseline),
+        target: c === 'none' && !link ? value($('#i-target', wrap), ind.target) : ind.target,
         targetFrom: link,
       };
       try {

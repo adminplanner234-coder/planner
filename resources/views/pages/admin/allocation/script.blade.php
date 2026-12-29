@@ -228,7 +228,7 @@ VIEWS['allocation'] = {
   mount(root, params) {
     const ctx = App.ctx;
     const view = ['monthly', 'people'].includes(params.view) ? params.view : 'edit';
-    UI.bindSegmented($('#al-view', root), (v) => { App.go(hashWith('allocation', { view: v === 'edit' ? '' : v, ind: v === 'edit' ? params.ind : '' })); });
+    UI.bindSegmented($('#al-view', root), (v) => App.go(hashWith('allocation', { view: v === 'edit' ? '' : v, ind: v === 'edit' ? params.ind : '' })));
     if (view !== 'edit') { this.mountSheet(root, params, view); return; }
     this.mountEditor(root);
   },

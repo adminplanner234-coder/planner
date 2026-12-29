@@ -21,7 +21,8 @@ class SubmissionController extends Controller
 
     /**
      * POST /api/submissions/batch { entries: [{indicatorId, month, value, remarks, attachments}], submit }
-     * Saves an employee's monthly entries as drafts, or submits them for approval.
+     * Saves an employee's monthly entries as drafts, or submits them for approval. A draft can have only
+     * remarks or proof so far (value: null).
      */
     public function saveBatch(Request $request): JsonResponse
     {
@@ -47,6 +48,9 @@ class SubmissionController extends Controller
             }
             if ($value !== null && (! is_numeric($value) || $value < 0 || ($type === 'percent' && $value > 1))) {
                 throw new TrackerException('Fix the highlighted numbers first. Use numbers only, and keep percentages at 100 or below.');
+            }
+            if ($submit && $value === null) {
+                throw new TrackerException('Enter the number for each report before you submit it.');
             }
         }
 

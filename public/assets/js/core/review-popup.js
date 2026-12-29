@@ -59,9 +59,10 @@ const ReviewPopup = {
     const decide = async (decision) => {
       const comment = $('#rv-comment', wrap).value.trim();
       try {
-        await api.reviewSubmissions([s.id], decision, comment);
+        const { changed } = await api.reviewSubmissions([s.id], decision, comment);
         closeModal();
-        toast(decision === 'approved' ? 'Report approved' : `Report returned to ${u.name.split(' ')[0]}`);
+        if (!changed) toast("Nothing was changed: this report isn't waiting for approval anymore.", 'error'); // withdrawn, or another admin was first
+        else toast(decision === 'approved' ? 'Report approved' : `Report returned to ${u.name.split(' ')[0]}`);
         App.refresh();
       } catch (ex) { const e = $('.form-error', wrap); e.textContent = ex.message; e.hidden = false; $('#rv-comment', wrap).focus(); }
     };

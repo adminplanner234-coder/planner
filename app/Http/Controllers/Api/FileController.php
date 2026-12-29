@@ -9,6 +9,7 @@ use App\Services\Tracker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -46,12 +47,13 @@ class FileController extends Controller
     public function store(Request $request): JsonResponse
     {
         $file = $request->file('file');
-        if (! $file || ! $file->isValid()) {
+        $maxMb = $this->tracker->maxFileMb();
+        $name = $file?->getClientOriginalName();
+        $tooLarge = in_array($file?->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true); // refused by PHP itself
+        if (! $file || (! $file->isValid() && ! $tooLarge)) {
             throw new TrackerException('The file could not be uploaded. Try again.');
         }
-        $maxMb = (int) config('tracker.max_file_mb');
-        $name = $file->getClientOriginalName();
-        if ($file->getSize() > $maxMb * 1048576) {
+        if ($tooLarge || $file->getSize() > $maxMb * 1048576) {
             throw new TrackerException("{$name} is larger than {$maxMb} MB. Attach a smaller file.");
         }
         $extension = strtolower($file->getClientOriginalExtension());
@@ -61,6 +63,8 @@ class FileController extends Controller
         $id = $this->tracker->newId('f');
         $path = $file->storeAs('proofs', $id.'.'.$extension, config('tracker.proof_disk'));
         if ($path === false) {
+            report(new RuntimeException("Proof file {$id}.{$extension} could not be saved on the \"".config('tracker.proof_disk').'" disk.'));
+
             throw new TrackerException("{$name} could not be saved. Try again.");
         }
         $proof = ProofFile::create([

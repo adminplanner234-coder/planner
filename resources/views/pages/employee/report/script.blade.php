@@ -136,7 +136,7 @@ VIEWS['report'] = {
   },
 
   mount(root, params) {
-    UI.bindPeriodFilter(root, { onMode: (v) => { App.go(hashWith('report', { view: v === 'year' ? 'year' : '', month: params.month })); } });
+    UI.bindPeriodFilter(root, { onMode: (v) => App.go(hashWith('report', { view: v === 'year' ? 'year' : '', month: params.month })) });
     const form = $('#report-form', root);
     $$('.rail-m[data-month]', root).forEach((b) => b.addEventListener('click', () => { App.go(pageUrl('report?month=' + b.dataset.month)); }));
     if (!form) return;
@@ -148,6 +148,12 @@ VIEWS['report'] = {
       files[tr.dataset.id] = s && s.attachments ? s.attachments.slice() : [];
     });
 
+    // Leaving with entries that aren't saved yet asks first; closing or reloading the tab asks too.
+    const edited = () => {
+      App.pageEdited = true;
+      App.beforeLeave = () => window.confirm(`Your ${MONTHS_LONG[month]} entries aren't saved yet. Leave without saving?`);
+      App.hasUnsaved = () => true;
+    };
     const renderFiles = (tr) => {
       const list = files[tr.dataset.id];
       $('.files', tr).innerHTML = list.map((f, i) => UI.entryFile(f, i, true)).join('');
@@ -159,12 +165,12 @@ VIEWS['report'] = {
     };
     countFilled();
 
-    form.addEventListener('input', (e) => { if (e.target.classList.contains('val')) { e.target.closest('td').classList.remove('is-invalid'); countFilled(); } });
+    form.addEventListener('input', (e) => { if (e.target.matches('.val, .remarks')) edited(); if (e.target.classList.contains('val')) { e.target.closest('td').classList.remove('is-invalid'); countFilled(); } });
     form.addEventListener('click', async (e) => {
       const tr = e.target.closest('tr');
       if (e.target.closest('[data-attach]')) { $('input[type=file]', tr).click(); }
       const rm = e.target.closest('[data-rm]');
-      if (rm) { files[tr.dataset.id].splice(Number(rm.dataset.rm), 1); renderFiles(tr); }
+      if (rm) { files[tr.dataset.id].splice(Number(rm.dataset.rm), 1); renderFiles(tr); edited(); }
       const view = e.target.closest('[data-view]');
       if (view) UI.openAttachment(files[tr.dataset.id][Number(view.dataset.view)]);
       const ed = e.target.closest('[data-edit-desc]');
@@ -173,7 +179,7 @@ VIEWS['report'] = {
         const out = await UI.describeFiles([list[i]], { editing: true });
         if (!out) return;
         list[i] = { ...list[i], description: out[0] }; // saved with the report on Save draft or Submit
-        renderFiles(tr);
+        renderFiles(tr); edited();
         const again = $(`[data-edit-desc="${i}"]`, tr); if (again) again.focus();
       }
     });
@@ -188,7 +194,7 @@ VIEWS['report'] = {
       const notes = await UI.describeFiles(fits);
       if (!notes) return; // cancelled: nothing is attached
       for (const [i, f] of fits.entries()) {
-        try { files[tr.dataset.id].push(await api.uploadFile(f, notes[i])); }
+        try { files[tr.dataset.id].push(await api.uploadFile(f, notes[i])); edited(); }
         catch (err) { toast(err.message, 'error'); }
       }
       renderFiles(tr);
@@ -200,53 +206,79 @@ VIEWS['report'] = {
       return;
     }
 
+    /* What's in the form: an entry for each row with a number, remarks or proof. value is null while the
+       number is still missing; changed says whether the row differs from what was saved. */
     const collect = () => {
       const entries = []; let bad = 0;
       $$('tbody tr:not(.is-locked)', form).forEach((tr) => {
         const ind = Calc.byId(ctx, tr.dataset.id);
-        const raw = $('.val', tr).value;
-        const n = parseNum(raw);
-        const cell = $('.val', tr).closest('td');
+        const saved = Calc.reportFor(ctx, user.id, ind.id, month);
+        const box = $('.val', tr);
+        const typed = box.value !== box.defaultValue;
+        const n = parseNum(box.value);
+        const cell = box.closest('td');
         cell.classList.remove('is-invalid');
-        if (n === null) return;
         if (Number.isNaN(n) || n < 0 || (ind.type === 'percent' && n > 100)) { cell.classList.add('is-invalid'); bad++; return; }
-        entries.push({
-          indicatorId: ind.id, month,
-          value: ind.type === 'percent' ? n / 100 : n,
-          remarks: $('.remarks', tr).value.trim(),
-          attachments: files[ind.id],
-        });
+        // The box shows percentages with one decimal, so a number that wasn't touched keeps its exact value.
+        const value = !typed && saved ? saved.value : n !== null && ind.type === 'percent' ? n / 100 : n;
+        const remarks = $('.remarks', tr).value.trim();
+        const attachments = files[ind.id];
+        const changed = typed || remarks !== (saved ? saved.remarks : '') || JSON.stringify(attachments) !== JSON.stringify((saved && saved.attachments) || []);
+        if (value === null && !remarks && !attachments.length && !changed) return;
+        entries.push({ changed, entry: { indicatorId: ind.id, month, value, remarks, attachments } });
       });
       return { entries, bad };
     };
 
     const focusInvalid = () => { const c = $('.is-invalid input', form); if (c) c.focus(); };
 
+    /* Sends the entries, then shows the month as saved. If it fails, they stay in the form and App shows why. */
+    const save = async (send) => {
+      const buttons = $$('.form-bar-actions button', form);
+      buttons.forEach((b) => { b.disabled = true; });
+      try { await send(); }
+      catch (ex) { buttons.forEach((b) => { b.disabled = false; }); throw ex; }
+      App.beforeLeave = null; App.hasUnsaved = null;
+      App.go(pageUrl('report?month=' + month));
+    };
+    const alreadySent = (n) => toast(`${plural(n, 'report')} ${n === 1 ? "wasn't" : "weren't"} changed: already submitted or approved.`, 'error');
+
     $('#save-draft', root).addEventListener('click', async () => {
       const { entries, bad } = collect();
       if (bad) { toast('Fix the highlighted numbers first. Use numbers only, and keep percentages at 100 or below.', 'error'); focusInvalid(); return; }
-      if (!entries.length) { toast('Enter at least one number to save a draft.', 'error'); return; }
-      await api.saveSubmissions(entries, false);
-      toast(`Saved ${plural(entries.length, 'draft')} for ${MONTHS_LONG[month]}`);
-      App.go(pageUrl('report?month=' + month));
+      if (!entries.length) { toast('Enter a number, remarks or proof to save a draft.', 'error'); return; }
+      const list = entries.filter((x) => x.changed).map((x) => x.entry);
+      if (!list.length) { toast('Everything here is already saved.'); return; }
+      await save(async () => {
+        const { changed } = await api.saveSubmissions(list, false);
+        if (changed) toast(`Saved ${plural(changed, 'draft')} for ${MONTHS_LONG[month]}`);
+        if (changed < list.length) alreadySent(list.length - changed);
+      });
     });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const { entries, bad } = collect();
       if (bad) { toast('Fix the highlighted numbers first. Use numbers only, and keep percentages at 100 or below.', 'error'); focusInvalid(); return; }
-      if (!entries.length) { toast('Enter at least one number to submit.', 'error'); return; }
-      const noProof = entries.filter((x) => !x.attachments.length).length;
+      const list = entries.filter((x) => x.entry.value !== null).map((x) => x.entry);
+      if (!list.length) { toast('Enter at least one number to submit.', 'error'); return; }
+      const noNumber = entries.filter((x) => x.entry.value === null); // only remarks or proof so far
+      const drafts = noNumber.filter((x) => x.changed).map((x) => x.entry);
+      const noProof = list.filter((x) => !x.attachments.length).length;
       const ok = await confirmDialog({
         title: `Submit ${MONTHS_LONG[month]} reports?`,
-        message: `You're submitting ${plural(entries.length, 'report')} for approval. You can't edit them while they're waiting, but you can withdraw them from My submissions.` +
-          (noProof ? `<br><br><strong>${plural(noProof, 'report')} ${noProof === 1 ? 'has' : 'have'} no proof attached.</strong> The admin may return ${noProof === 1 ? 'it' : 'them'}.` : ''),
+        message: `You're submitting ${plural(list.length, 'report')} for approval. You can't edit them while they're waiting, but you can withdraw them from My submissions.` +
+          (noProof ? `<br><br><strong>${plural(noProof, 'report')} ${noProof === 1 ? 'has' : 'have'} no proof attached.</strong> The admin may return ${noProof === 1 ? 'it' : 'them'}.` : '') +
+          (noNumber.length ? `<br><br><strong>${plural(noNumber.length, 'entry', 'entries')} ${noNumber.length === 1 ? 'has' : 'have'} no number yet.</strong> ${noNumber.length === 1 ? 'It stays a draft' : 'They stay drafts'} for now.` : ''),
         confirmLabel: 'Submit for approval',
       });
       if (!ok) return;
-      await api.saveSubmissions(entries, true);
-      toast(`Submitted ${plural(entries.length, 'report')} for approval`);
-      App.go(pageUrl('report?month=' + month));
+      await save(async () => {
+        if (drafts.length) await api.saveSubmissions(drafts, false);
+        const { changed } = await api.saveSubmissions(list, true);
+        if (changed) toast(`Submitted ${plural(changed, 'report')} for approval`);
+        if (changed < list.length) alreadySent(list.length - changed);
+      });
     });
 
     const onlyOpen = $('#only-open', root);
