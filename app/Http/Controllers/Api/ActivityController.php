@@ -106,7 +106,7 @@ class ActivityController extends Controller
      */
     private function input(Request $request): array
     {
-        $activity = trim((string) $request->input('activity'));
+        $activity = $this->text($request->input('activity'));
         $from = (int) $request->input('from');
         $to = (int) $request->input('to');
         if ($activity === '') {

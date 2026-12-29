@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http\Controllers\Api;
 
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -33,5 +34,17 @@ class ProfileControllerTest extends TestCase
             ->assertJsonPath('message', 'Use a shorter name.');
 
         $this->assertSame('Rosa Lim', $admin->refresh()->name);
+    }
+
+    public function test_new_password_typed_with_a_space_at_the_end_signs_in_the_same_way(): void
+    {
+        Plan::factory()->create();
+        $admin = User::factory()->admin()->create(['password' => 'old-password']);
+
+        $this->actingAs($admin)->postJson(route('api.profile.password'), ['current' => 'old-password', 'next' => 'new-password '])->assertOk();
+        $this->post(route('logout'));
+        $this->post(route('login.attempt'), ['username' => $admin->username, 'password' => 'new-password '])->assertSessionHasNoErrors();
+
+        $this->assertAuthenticatedAs($admin);
     }
 }

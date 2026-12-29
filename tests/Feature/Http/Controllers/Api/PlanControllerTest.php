@@ -53,4 +53,21 @@ class PlanControllerTest extends TestCase
 
         $this->assertSame(['n2027'], UserNotification::query()->pluck('id')->all());
     }
+
+    public function test_year_with_too_many_digits_is_not_found(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/plans/99999999999999999999')->assertNotFound();
+    }
+
+    public function test_baseline_that_is_not_a_number_returns_422_and_creates_no_plan(): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        $this->actingAs(User::factory()->admin()->create())->postJson(route('api.plans.store'), [
+            'year' => 2030, 'fromYear' => $indicator->plan_year, 'baselines' => [$indicator->id => 'many'],
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Use numbers only for the baselines.');
+
+        $this->assertDatabaseMissing('plans', ['year' => 2030]);
+    }
 }

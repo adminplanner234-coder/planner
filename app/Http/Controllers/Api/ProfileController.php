@@ -22,7 +22,7 @@ class ProfileController extends Controller
      */
     public function update(Request $request): JsonResponse
     {
-        $name = trim((string) $request->input('name'));
+        $name = $this->text($request->input('name'));
         if ($name === '') {
             throw new TrackerException('Enter your full name.');
         }
@@ -44,8 +44,8 @@ class ProfileController extends Controller
     public function password(Request $request): JsonResponse
     {
         $user = $request->user();
-        $current = (string) $request->input('current');
-        $next = (string) $request->input('next');
+        $current = $this->text($request->input('current'));
+        $next = $this->text($request->input('next'));
         if ($current === '') {
             throw new TrackerException('Enter your current password.');
         }

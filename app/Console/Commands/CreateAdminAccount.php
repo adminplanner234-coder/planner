@@ -39,7 +39,7 @@ class CreateAdminAccount extends Command
         }
 
         $generated = $this->option('password') === null;
-        $password = $generated ? Str::password(12, symbols: false) : (string) $this->option('password');
+        $password = $generated ? Str::password(12, symbols: false) : Str::trim((string) $this->option('password')); // signing in ignores spaces around it
         if (mb_strlen($password) < 8) {
             $this->error('Use at least 8 characters for the password.');
 

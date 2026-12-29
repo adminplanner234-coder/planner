@@ -38,7 +38,7 @@ class PreferenceController extends Controller
     {
         $user = $request->user();
         $current = $user->prefs ?? [];
-        foreach ((array) $request->input('keys', []) as $key) {
+        foreach (array_filter((array) $request->input('keys', []), 'is_string') as $key) {
             unset($current[$key]);
         }
         $user->update(['prefs' => $current]);

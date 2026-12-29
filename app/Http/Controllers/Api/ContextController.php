@@ -28,7 +28,7 @@ class ContextController extends Controller
         $year = (int) $request->input('year');
         $years = array_column($this->tracker->yearList($request->user()), 'year');
         if (! in_array($year, $years, true)) {
-            throw new TrackerException("{$request->input('year')} isn't in the year menu.");
+            throw new TrackerException("{$this->text($request->input('year'))} isn't in the year menu.");
         }
         $this->tracker->useYear($year);
 

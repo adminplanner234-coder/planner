@@ -141,7 +141,7 @@ class PersonController extends Controller
     private function rows(Request $request, bool $admin): Collection
     {
         $input = collect((array) $request->input('accounts', []))->filter(fn ($row) => is_array($row))->values();
-        $saved = User::query()->whereKey($input->pluck('id')->filter()->all())->lockForUpdate()->get()->keyBy('id');
+        $saved = User::query()->whereKey($input->map(fn (array $row) => $this->text($row['id'] ?? ''))->filter()->all())->lockForUpdate()->get()->keyBy('id');
 
         return $input->map(function (array $row) use ($saved, $admin) {
             $id = $this->text($row['id'] ?? '');
@@ -357,10 +357,5 @@ class PersonController extends Controller
     private function same(string $a, string $b): bool
     {
         return mb_strtolower($a) === mb_strtolower($b);
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

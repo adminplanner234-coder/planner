@@ -9,6 +9,7 @@ use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SubmissionControllerTest extends TestCase
@@ -258,5 +259,46 @@ class SubmissionControllerTest extends TestCase
                 'entries' => [['indicatorId' => $indicator->id, 'month' => $month, 'value' => 4, 'attachments' => []]],
                 'submit' => $submit,
             ]);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function brokenEntries(): array
+    {
+        return [
+            'indicator is a list' => [['indicatorId' => ['i1']], 'That indicator no longer exists.'],
+            'number is too large to store' => [['value' => '1e999'], 'Fix the highlighted numbers first. Use numbers only, and keep percentages at 100 or below.'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    #[DataProvider('brokenEntries')]
+    public function test_broken_entry_returns_422_and_saves_nothing(array $entry, string $message): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        $this->actingAs(User::factory()->create())->postJson(route('api.submissions.batch'), [
+            'entries' => [[...['indicatorId' => $indicator->id, 'month' => 3, 'value' => 9, 'attachments' => []], ...$entry]],
+            'submit' => false,
+        ])->assertUnprocessable()->assertJsonPath('message', $message);
+
+        $this->assertDatabaseEmpty('submissions');
+    }
+
+    public function test_broken_remarks_and_files_are_left_out_of_a_report(): void
+    {
+        $indicator = Indicator::factory()->create();
+
+        $this->actingAs(User::factory()->create())->postJson(route('api.submissions.batch'), [
+            'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 9, 'remarks' => ['x'], 'attachments' => [['id' => ['f1']], 'f2']]],
+            'submit' => false,
+        ])->assertOk();
+
+        $submission = Submission::query()->sole();
+        $this->assertSame('', $submission->remarks);
+        $this->assertSame([], $submission->attachments);
     }
 }

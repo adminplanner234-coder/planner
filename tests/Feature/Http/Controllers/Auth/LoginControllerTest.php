@@ -148,6 +148,25 @@ class LoginControllerTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_password_with_a_space_around_it_signs_in(): void
+    {
+        Plan::factory()->create();
+        $user = User::factory()->create(['password' => 'demo1234']);
+
+        $this->post(route('login.attempt'), ['username' => $user->username, 'password' => ' demo1234 '])
+            ->assertRedirect(route('my-targets'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_username_sent_as_a_list_is_refused_with_a_message(): void
+    {
+        $this->post(route('login.attempt'), ['username' => ['maria'], 'password' => 'demo1234'])
+            ->assertSessionHasErrors(['username' => 'Enter your username and password.']);
+
+        $this->assertGuest();
+    }
+
     public function test_email_instead_of_a_username_is_refused_with_a_hint(): void
     {
         $user = User::factory()->create(['password' => 'demo1234']);

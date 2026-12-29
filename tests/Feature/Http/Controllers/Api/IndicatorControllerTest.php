@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Controllers\Api;
 
 use App\Models\Indicator;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -99,5 +100,16 @@ class IndicatorControllerTest extends TestCase
         ])->assertOk()->assertJsonPath('target', 50);
 
         $this->assertSame(50.0, $total->fresh()->target);
+    }
+
+    public function test_name_sent_as_a_list_returns_422_and_is_not_saved(): void
+    {
+        Plan::factory()->create();
+
+        $this->actingAs(User::factory()->admin()->create())->postJson(route('api.indicators.store'), [
+            'name' => ['No. of trainings'], 'category' => 'PGS', 'division' => 'SDD', 'type' => 'count',
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseEmpty('indicators');
     }
 }

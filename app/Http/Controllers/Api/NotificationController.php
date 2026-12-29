@@ -20,7 +20,7 @@ class NotificationController extends Controller
         UserNotification::query()
             ->where('to_user_id', $request->user()->id)
             ->where('year', $this->tracker->year())
-            ->when($request->filled('ids'), fn ($query) => $query->whereIn('id', (array) $request->input('ids')))
+            ->when($request->filled('ids'), fn ($query) => $query->whereIn('id', array_filter((array) $request->input('ids'), 'is_string')))
             ->update(['read' => true]);
 
         return response()->json(null);

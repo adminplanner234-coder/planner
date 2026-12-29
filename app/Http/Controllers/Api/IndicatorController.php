@@ -163,14 +163,14 @@ class IndicatorController extends Controller
      */
     private function input(Request $request): array
     {
-        $number = fn ($v) => $v === null || $v === '' ? null : (is_numeric($v) ? (float) $v : throw new TrackerException('Use numbers only for the baseline and target.'));
+        $number = fn ($v) => $v === null || $v === '' ? null : ($this->isNumber($v) ? (float) $v : throw new TrackerException('Use numbers only for the baseline and target.'));
         $pick = fn (string $key, array $allowed, string $fallback) => in_array($request->input($key), $allowed, true) ? $request->input($key) : $fallback;
 
         $computed = $request->input('computed');
         if (is_array($computed) && ($computed['kind'] ?? null) === 'sum') {
             $computed = ['kind' => 'sum'];
         } elseif (is_array($computed) && ($computed['kind'] ?? null) === 'ratio') {
-            $computed = ['kind' => 'ratio', 'num' => (string) ($computed['num'] ?? ''), 'den' => (string) ($computed['den'] ?? '')];
+            $computed = ['kind' => 'ratio', 'num' => $this->text($computed['num'] ?? ''), 'den' => $this->text($computed['den'] ?? '')];
         } else {
             $computed = null;
         }
@@ -178,18 +178,18 @@ class IndicatorController extends Controller
         $link = $request->input('targetFrom');
         if (is_array($link) && ! empty($link['of'])) {
             $link = ! empty($link['factorOf'])
-                ? ['of' => (string) $link['of'], 'factorOf' => (string) $link['factorOf']]
-                : ['of' => (string) $link['of'], 'factor' => is_numeric($link['factor'] ?? null) ? (float) $link['factor'] : null];
+                ? ['of' => $this->text($link['of']), 'factorOf' => $this->text($link['factorOf'])]
+                : ['of' => $this->text($link['of']), 'factor' => $this->isNumber($link['factor'] ?? null) ? (float) $link['factor'] : null];
         } else {
             $link = null;
         }
 
         return [
-            'name' => trim((string) $request->input('name')),
+            'name' => $this->text($request->input('name')),
             'category' => $pick('category', config('tracker.categories'), 'PGS'),
             'division' => $pick('division', config('tracker.divisions'), 'SDD'),
             'type' => $pick('type', config('tracker.indicator_types'), 'count'),
-            'parentId' => $request->input('parentId') ?: null,
+            'parentId' => $this->text($request->input('parentId')) ?: null,
             'computed' => $computed,
             'baseline' => $number($request->input('baseline')),
             'target' => $number($request->input('target')),

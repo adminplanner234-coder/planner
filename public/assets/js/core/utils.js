@@ -435,9 +435,12 @@ async function copyText(text) {
 
 /* ---------------- Files ---------------- */
 
+/* Excel runs text that starts with = + - or @ as a formula ("- 2 seminars" shows #NAME?), so an apostrophe
+   goes in front of it. Numbers like -5, +3% and −₱1.5M stay as they are. */
 function toCSV(rows) {
   return rows.map((r) => r.map((c) => {
-    const s = c === null || c === undefined ? '' : String(c);
+    let s = c === null || c === undefined ? '' : String(c);
+    if (/^\s*[=+\-@]/.test(s) && !/^\s*[+-]₱?[\d,.]+(%|M| levels?)?$/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(',')).join('\r\n');
 }

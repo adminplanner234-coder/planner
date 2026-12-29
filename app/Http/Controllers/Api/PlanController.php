@@ -84,9 +84,14 @@ class PlanController extends Controller
         if (Plan::find($year)) {
             throw new TrackerException("A {$year} plan already exists. Open it from the year menu.");
         }
-        $fromYear = $request->integer('fromYear') ?: null;
+        $fromYear = filter_var($request->input('fromYear'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 2000, 'max_range' => 2100]]) ?: null;
         $source = $fromYear ? Plan::find($fromYear) : null;
         $baselines = (array) $request->input('baselines', []);
+        foreach ($baselines as $baseline) {
+            if ($baseline !== null && ! $this->isNumber($baseline)) {
+                throw new TrackerException('Use numbers only for the baselines.');
+            }
+        }
 
         $copied = DB::transaction(function () use ($year, $source, $baselines, $request) {
             Plan::create(['year' => $year, 'status' => 'draft', 'created_at' => $this->tracker->now()]);

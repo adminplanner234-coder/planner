@@ -90,10 +90,10 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::middleware('role:admin')->group(function () {
             Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
-            Route::get('/plans/{year}', [PlanController::class, 'show'])->whereNumber('year')->name('plans.show');
+            Route::get('/plans/{year}', [PlanController::class, 'show'])->where('year', '[0-9]{4}')->name('plans.show');
             Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
-            Route::patch('/plans/{year}', [PlanController::class, 'update'])->whereNumber('year')->name('plans.update');
-            Route::delete('/plans/{year}', [PlanController::class, 'destroy'])->whereNumber('year')->name('plans.destroy');
+            Route::patch('/plans/{year}', [PlanController::class, 'update'])->where('year', '[0-9]{4}')->name('plans.update');
+            Route::delete('/plans/{year}', [PlanController::class, 'destroy'])->where('year', '[0-9]{4}')->name('plans.destroy');
 
             Route::post('/submissions/review', [SubmissionController::class, 'review'])->name('submissions.review');
             Route::post('/submissions/{id}/reopen', [SubmissionController::class, 'reopen'])->name('submissions.reopen');

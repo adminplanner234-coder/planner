@@ -46,11 +46,12 @@ class LoginController extends Controller
      * Signs in. The year on the sign-in cover opens, if this person can see it.
      * "Sign in as" (admin or employee) must match the account's role. It's checked only
      * after the password, so the message never tells a stranger what kind of account a username has.
+     * Passwords are saved without the spaces around them, so those are ignored here too.
      */
     public function login(Request $request): RedirectResponse
     {
-        $username = trim((string) $request->input('username'));
-        $password = (string) $request->input('password');
+        $username = $this->text($request->input('username'));
+        $password = $this->text($request->input('password'));
         $signInAs = in_array($request->input('role'), ['admin', 'employee'], true) ? $request->input('role') : null;
         $fail = fn (string $message) => back()->withInput(['username' => $username, 'role' => $signInAs])->withErrors(['username' => $message]);
 
