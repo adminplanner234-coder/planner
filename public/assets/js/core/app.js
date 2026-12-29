@@ -20,9 +20,12 @@ const App = {
   beforeLeave: null,     // a view can set this to block navigation (e.g. unsaved changes)
   hasUnsaved: null,      // ...and this, so closing the tab asks first too
   leaving: false,
+  leaveTimer: null,
+  loader: null,          // the layout's loader, kept so it can be shown again
   lastUrl: location.href,
 
   async boot() {
+    App.loader = $('#main .page-loading').cloneNode(true);
     App.bindShell();
     // Moving back and forward between filters of the same page.
     window.addEventListener('popstate', () => {
@@ -43,13 +46,8 @@ const App = {
       App.go(url.href);
     });
     // The Back button can bring this page back from the browser's cache exactly as it was left,
-    // mid-way to another page: clear the loading bar and point the menu at this page again.
-    window.addEventListener('pageshow', (e) => {
-      if (!e.persisted) return;
-      App.leaving = false;
-      App.busy(false);
-      App.markNav(location.pathname);
-    });
+    // mid-way to another page.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) App.stay(); });
     window.addEventListener('beforeunload', (e) => {
       if (!App.leaving && App.hasUnsaved && App.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
     });
@@ -114,11 +112,32 @@ const App = {
       App.render();
       return true;
     }
-    App.leaving = true;
-    App.busy(true);
+    App.leave();
     App.markNav(u.pathname);
     location.href = u.href;
     return true;
+  },
+
+  /* On the way to another page: this one fades and the loader shows in the middle. If the next page
+     never comes (the person pressed Stop), this one comes back. */
+  leave() {
+    App.leaving = true;
+    App.busy(true);
+    const shell = $('.shell');
+    if (!$('.page-loading', shell)) shell.append(App.loader.cloneNode(true));
+    shell.classList.add('is-leaving');
+    clearTimeout(App.leaveTimer);
+    App.leaveTimer = setTimeout(App.stay, 20000);
+  },
+
+  /* Still on this page after all: clear the loader and point the menu at this page again. */
+  stay() {
+    clearTimeout(App.leaveTimer);
+    App.leaving = false;
+    App.busy(false);
+    $$('.shell > .page-loading').forEach((el) => el.remove());
+    $('.shell').classList.remove('is-leaving');
+    App.markNav(location.pathname);
   },
 
   /* The thin bar at the top while a page or its data loads. */
@@ -153,11 +172,11 @@ const App = {
     try { App.ctx = await api.loadContext(); }
     catch (e) {
       toast(e.message, 'error');
-      // The first load failed: swap "Loading…" for a way to try again.
+      // The first load failed: swap the loader for a way to try again.
       const first = $('#main .page-loading');
       if (first) {
         $('#main').innerHTML = UI.empty('alert', "This page didn't load", esc(e.message), '<button type="button" class="btn btn-secondary" id="retry-load">Try again</button>');
-        $('#retry-load').addEventListener('click', () => { $('#main').innerHTML = '<div class="page-loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading…</div>'; App.render(); });
+        $('#retry-load').addEventListener('click', () => { $('#main').replaceChildren(App.loader.cloneNode(true)); App.render(); });
       }
       return;
     } finally { if (!quiet) App.busy(false); }
@@ -168,6 +187,7 @@ const App = {
     App.updateChrome(route);
     const view = VIEWS[route];
     const main = $('#main');
+    main.classList.toggle('is-first', !!$('.page-loading', main)); // the first screen fades in where the loader was
     const needsPlan = !['settings', 'history', 'plans', 'users'].includes(route);
     if (App.ctx.noPlan && needsPlan) {
       main.innerHTML = `<div class="view view-noplan">${App.noPlanPage()}</div>`;
@@ -257,8 +277,7 @@ const App = {
       const unsaved = !!(App.hasUnsaved && App.hasUnsaved());
       if (App.beforeLeave && !App.beforeLeave()) return;
       if (!unsaved && !(await confirmDialog({ title: 'Sign out?', message: "You'll need your username and password to sign in again.", confirmLabel: 'Sign out' }))) return;
-      App.leaving = true;
-      App.busy(true);
+      App.leave();
       $('#logout-form').submit();
     });
     const sidebar = $('#sidebar'); const scrim = $('#scrim'); const menu = $('#menu');

@@ -10,7 +10,7 @@ VIEWS['plans'] = {
       ${UI.pageHead('Plan years', 'Each year has its own indicators, targets, reports and history. Add a year here, set its targets, then publish it so staff can see it.')}
       <section class="panel">
         <div class="panel-head"><h2>Years</h2><span class="muted">Switch years any time with the year menu at the top</span></div>
-        <div id="plan-table"><p class="muted">Loading…</p></div>
+        <div id="plan-table"><p class="part-loading"><span class="spinner" aria-hidden="true"></span>Loading…</p></div>
       </section>
       <div class="grid-2">
         <section class="panel">

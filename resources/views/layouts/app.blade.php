@@ -66,7 +66,7 @@
         </div>
       </header>
       {{-- Shown until the page's data arrives and its screen replaces it --}}
-      <main id="main" tabindex="-1"><div class="page-loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading…</div></main>
+      <main id="main" tabindex="-1"><x-page-loader /></main>
     </div>
   </div>
 
