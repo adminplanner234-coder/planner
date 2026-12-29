@@ -764,7 +764,8 @@ tr.is-off td { color: var(--ink-3); }
 .alloc-list .search { min-width: 0; }
 .alloc-filter { display: grid; gap: 8px; }
 .alloc-filter .check { font-size: calc(13px * var(--fs)); }
-#alist { list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; }
+/* relative: keeps the hidden labels inside the list, so they do not make the page longer */
+#alist { position: relative; list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; }
 #alist a {
   display: flex; gap: 10px; align-items: flex-start; padding: 8px 8px; border-radius: var(--r-md);
   color: var(--ink); text-decoration: none; font-size: calc(13.5px * var(--fs)); line-height: 1.35;

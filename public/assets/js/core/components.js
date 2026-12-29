@@ -228,9 +228,9 @@ const UI = {
     UI.bindSegmented(box, (mode) => { const m = $('#pf-month-wrap', box); if (m) m.hidden = mode !== 'month'; return onMode(mode); });
     const m = $('#pf-month', box); if (m) m.addEventListener('change', () => onMonth(Number(m.value)));
     $('#pf-year', box).addEventListener('change', async (e) => {
-      if (App.beforeLeave && !App.beforeLeave()) { e.target.value = String(ctx.year); return; }
+      if (App.beforeLeave && !App.beforeLeave()) { e.target.value = String(App.ctx.year); return; }
       try { await api.setYear(Number(e.target.value)); }
-      catch (ex) { e.target.value = String(ctx.year); throw ex; } // back to the year still showing
+      catch (ex) { e.target.value = String(App.ctx.year); throw ex; } // back to the year still showing
       toast(`Now viewing the ${e.target.value} plan`);
       App.render({ quiet: true }); // stays at the same place on the page
     });

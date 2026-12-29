@@ -10,6 +10,7 @@ VIEWS['submissions'] = {
     const status = params.status || 'all';
     const month = params.month ?? 'all';
     const cur = Math.min(currentMonthIndex(), 11);
+    const ended = reportingEnded(); // then only reports the admin returned can still be changed
     let list = ctx.submissions.filter((s) => s.userId === user.id);
     const counts = { all: list.length };
     ['submitted', 'returned', 'approved', 'draft'].forEach((k) => { counts[k] = list.filter((s) => s.status === k).length; });
@@ -34,7 +35,7 @@ VIEWS['submissions'] = {
           <thead><tr><th>Month</th><th>Indicator</th><th class="num">Reported</th><th>Proof</th><th>Status</th><th>Submitted</th><th>Admin's comment</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>${list.map((s) => {
             const ind = Calc.byId(ctx, s.indicatorId); if (!ind) return '';
-            const action = s.status === 'draft' || s.status === 'returned'
+            const action = ended && !s.reviewedAt ? '' : s.status === 'draft' || s.status === 'returned'
               ? `<a class="btn btn-ghost btn-small" href="${pageUrl(`report?month=${s.month}&focus=${ind.id}`)}">${icon('edit', 15)}${s.status === 'returned' ? 'Fix' : 'Edit'}</a>`
               : s.status === 'submitted' ? `<button type="button" class="btn btn-ghost btn-small" data-withdraw="${s.id}">${icon('undo', 15)}Withdraw</button>` : '';
             return `<tr>

@@ -74,6 +74,17 @@ class Tracker
     }
 
     /**
+     * Whether a plan year is over and its December reports were due already. Until then, staff can still
+     * send the year's reports, even though the next year has started.
+     */
+    public function reportingEnded(int $year): bool
+    {
+        $lastDay = CarbonImmutable::create($year + 1, 1, (int) config('tracker.report_due_day'), 23, 59, 0, $this->timezone());
+
+        return $this->today()->greaterThan($lastDay);
+    }
+
+    /**
      * A new short id like "s1lq3k9x2ab", the same style the prototype used.
      */
     public function newId(string $prefix): string
@@ -183,9 +194,19 @@ class Tracker
         return $plan;
     }
 
+    /**
+     * The plan a change is saved to. The year is shared by every tab, so a page still showing the year
+     * from before another tab switched it is refused: its changes would go to the wrong plan.
+     */
     public function needPlan(): Plan
     {
-        return $this->plan() ?? throw new TrackerException("There's no {$this->year()} plan yet.");
+        $year = $this->year() ?? $this->thisYear();
+        $shown = (int) request()->header('X-Plan-Year');
+        if ($shown && $shown !== $year) {
+            throw new TrackerException("Nothing was saved: this page shows the {$shown} plan, but another tab switched to {$year}. Pick {$shown} again in that tab, then try again here.", 409);
+        }
+
+        return $this->plan() ?? throw new TrackerException("There's no {$year} plan yet.");
     }
 
     /**
@@ -340,7 +361,7 @@ class Tracker
         $plan = $this->plan($user);
 
         return [
-            'year' => $year,
+            'year' => $year ?? $this->thisYear(), // before the first plan, the screens offer to create this year's
             'noPlan' => ! $plan,
             'years' => $this->yearList($user),
             'users' => $this->users($user),

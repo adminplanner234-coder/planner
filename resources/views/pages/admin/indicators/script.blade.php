@@ -75,7 +75,8 @@ VIEWS['indicators'] = {
     const isNew = !ind;
     ind = ind || { name: '', category: 'PGS', division: 'SDD', type: 'count', parentId: null, computed: null, baseline: null, target: 0 };
     const asInput = (v, type) => v === null || v === undefined ? '' : type === 'percent' ? Math.round(v * 1000) / 10 : v;
-    const parents = ctx.indicators.filter((i) => i.id !== ind.id && !i.parentId);
+    // Indicators that stand alone, and those with sub-indicators of their own (a group inside a group).
+    const parents = ctx.indicators.filter((i) => i.id !== ind.id && (!i.parentId || ctx.indicators.some((c) => c.parentId === i.id)));
     const others = ctx.indicators.filter((i) => i.id !== ind.id);
     const comp = ind.computed ? ind.computed.kind : 'none';
     const tf = ind.targetFrom || null;

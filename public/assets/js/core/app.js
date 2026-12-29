@@ -226,7 +226,11 @@ const App = {
     if (info.status === 'draft') {
       return `<div class="year-banner is-draft">${icon('edit', 18)}<span>You're viewing the <strong>${y} plan</strong>. It's still a draft, so staff can't see it until you publish it on <a href="${pageUrl('plans')}">Plan years</a>.</span>${back}</div>`;
     }
-    if (y < now) return `<div class="year-banner">${icon('history', 18)}<span>You're viewing the <strong>${y} plan</strong>, which has ended.${App.user.role === 'admin' ? '' : ' Its reports can no longer be changed.'}</span>${back}</div>`;
+    if (y < now) {
+      const note = !reportingEnded() ? ` Its reports can still be sent until ${fmtDate(dueDate(11))}.`
+        : App.user.role === 'admin' ? '' : ' Its reports can no longer be changed, unless the admin returns one to you.';
+      return `<div class="year-banner">${icon('history', 18)}<span>You're viewing the <strong>${y} plan</strong>, which has ended.${note}</span>${back}</div>`;
+    }
     if (y > now) return `<div class="year-banner">${icon('calendarPlus', 18)}<span>You're viewing the <strong>${y} plan</strong>. Reporting starts in January ${y}.</span>${back}</div>`;
     return '';
   },

@@ -34,4 +34,14 @@ class ContextControllerTest extends TestCase
             ->assertJsonPath('users.0.email', $employee->email)
             ->assertJsonMissingPath('users.0.password');
     }
+
+    public function test_context_uses_this_year_before_any_plan_exists(): void
+    {
+        config(['tracker.demo_today' => '2027-05-12']);
+
+        $this->actingAs(User::factory()->admin()->create())->getJson(route('api.context'))
+            ->assertOk()
+            ->assertJsonPath('year', 2027)
+            ->assertJsonPath('noPlan', true);
+    }
 }

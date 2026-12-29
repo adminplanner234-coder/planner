@@ -7,6 +7,7 @@ use App\Models\Allocation;
 use App\Models\Indicator;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,5 +39,18 @@ class PlanControllerTest extends TestCase
 
         $this->assertModelMissing($plan);
         $this->assertModelMissing($activity);
+    }
+
+    public function test_deleting_a_draft_plan_deletes_only_the_notifications_of_its_year(): void
+    {
+        $plan = Plan::factory()->draft()->create(['year' => 2028]);
+        $employee = User::factory()->create();
+        foreach ([2027, 2028] as $year) {
+            UserNotification::query()->create(['id' => "n{$year}", 'to_user_id' => $employee->id, 'year' => $year, 'type' => 'reminder', 'month' => 0, 'at' => now()]);
+        }
+
+        $this->actingAs(User::factory()->admin()->create())->deleteJson(route('api.plans.destroy', $plan->year))->assertOk();
+
+        $this->assertSame(['n2027'], UserNotification::query()->pluck('id')->all());
     }
 }

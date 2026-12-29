@@ -10,6 +10,7 @@ use App\Support\Format;
 use App\Support\Targets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -78,7 +79,8 @@ class IndicatorController extends Controller
         if ($input['name'] === '') {
             throw new TrackerException('Enter the indicator name.');
         }
-        $this->checkLink($input, $indicators, $id);
+        $this->checkLink($input, $indicators);
+        $this->checkCircle($input, $indicators, $id);
 
         if ($id !== null) {
             $index = collect($indicators)->search(fn ($x) => $x['id'] === $id);
@@ -196,12 +198,12 @@ class IndicatorController extends Controller
     }
 
     /**
-     * Checks a linked target: its source exists, and it doesn't depend on itself.
+     * Checks a linked target: its source exists, and so does the percentage to multiply by.
      *
      * @param  array<string, mixed>  $input
      * @param  array<int, array<string, mixed>>  $indicators
      */
-    private function checkLink(array $input, array $indicators, ?string $id): void
+    private function checkLink(array $input, array $indicators): void
     {
         $link = $input['targetFrom'];
         if (! $link) {
@@ -217,28 +219,57 @@ class IndicatorController extends Controller
         if (empty($link['factorOf']) && ! (($link['factor'] ?? 0) > 0)) {
             throw new TrackerException('Enter a percentage above 0.');
         }
-        if ($id === null) {
-            return;
+    }
+
+    /**
+     * Checks that an indicator isn't inside its own sub-indicators, and that its target doesn't depend on
+     * itself, directly or through other indicators. The indicators are checked the way they'd be saved.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<int, array<string, mixed>>  $indicators
+     */
+    private function checkCircle(array $input, array $indicators, ?string $id): void
+    {
+        $id ??= '(new)';
+        $saved = ['id' => $id] + $input;
+        $byId = collect($indicators)->keyBy('id')->put($id, $saved);
+        $indicators = $byId->values()->all();
+
+        if ($input['parentId'] !== null && ! $byId->has($input['parentId'])) {
+            throw new TrackerException('The indicator this one is part of no longer exists. Pick another one.');
         }
-        // A target can't depend on itself, directly or through other indicators.
+        $parents = fn (array $ind): array => array_filter([$ind['parentId']]);
+        if ($this->reaches($id, $byId, $parents)) {
+            throw new TrackerException("An indicator can't be part of itself or of its own sub-indicators. Pick another one.");
+        }
+        if ($this->reaches($id, $byId, fn (array $ind): array => Targets::sources($ind, $indicators))) {
+            throw new TrackerException('That would make this target depend on itself. Pick another indicator.');
+        }
+    }
+
+    /**
+     * Whether following the indicators that $next returns, starting from $id, leads back to $id.
+     *
+     * @param  Collection<string, array<string, mixed>>  $byId
+     * @param  callable(array<string, mixed>): array<int, string>  $next
+     */
+    private function reaches(string $id, Collection $byId, callable $next): bool
+    {
+        $waiting = $next($byId[$id]);
         $seen = [];
-        $reaches = function (string $sourceId) use (&$reaches, &$seen, $id, $byId, $indicators): bool {
-            if ($sourceId === $id) {
+        while ($waiting) {
+            $current = array_pop($waiting);
+            if ($current === $id) {
                 return true;
             }
-            if (isset($seen[$sourceId])) {
-                return false;
+            if (isset($seen[$current]) || ! $byId->has($current)) {
+                continue;
             }
-            $seen[$sourceId] = true;
-            $source = $byId->get($sourceId);
-
-            return $source !== null && collect(Targets::sources($source, $indicators))->contains(fn ($next) => $reaches($next));
-        };
-        foreach (array_filter([$link['of'], $link['factorOf'] ?? null]) as $sourceId) {
-            if ($reaches($sourceId)) {
-                throw new TrackerException('That would make this target depend on itself. Pick another indicator.');
-            }
+            $seen[$current] = true;
+            array_push($waiting, ...array_values($next($byId[$current])));
         }
+
+        return false;
     }
 
     /**

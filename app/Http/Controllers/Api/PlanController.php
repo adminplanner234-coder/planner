@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Indicator;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\Tracker;
 use App\Support\Format;
 use Illuminate\Http\JsonResponse;
@@ -151,6 +152,7 @@ class PlanController extends Controller
         DB::transaction(function () use ($plan, $year) {
             $plan->delete(); // its indicators, targets and activities go with it
             AuditLog::query()->where('year', $year)->delete();
+            UserNotification::query()->where('year', $year)->delete();
         });
         if ($this->tracker->year() === $year) {
             $this->tracker->useYear($this->tracker->defaultYear(request()->user()));

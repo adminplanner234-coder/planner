@@ -32,6 +32,8 @@ const api = (() => {
     };
     if (body instanceof FormData) opts.body = body;
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    // The year this page shows, so a change isn't saved to another plan when another tab switched the year.
+    if (method !== 'GET') opts.headers['X-Plan-Year'] = String(CONFIG.planYear);
     let res;
     try { res = await fetch(`${APP.base}/api/${path}`, opts); }
     catch (e) { throw fail("Can't reach the server. Check that it's running, then try again."); }

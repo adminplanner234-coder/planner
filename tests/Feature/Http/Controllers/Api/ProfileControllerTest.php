@@ -23,4 +23,15 @@ class ProfileControllerTest extends TestCase
         $this->assertSame('Rosario Lim', $sameOwner->refresh()->name);
         $this->assertSame('Ana Cruz', $other->refresh()->name);
     }
+
+    public function test_name_that_is_too_long_returns_422_and_is_not_saved(): void
+    {
+        $admin = User::factory()->admin()->create(['name' => 'Rosa Lim']);
+
+        $this->actingAs($admin)->patchJson(route('api.profile.update'), ['name' => str_repeat('a', 256)])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Use a shorter name.');
+
+        $this->assertSame('Rosa Lim', $admin->refresh()->name);
+    }
 }

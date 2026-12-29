@@ -107,8 +107,7 @@ const Calc = {
       return users.reduce((sum, u) => sum + alloc[u].slice(m0, m1 + 1).reduce((a, b) => a + (Number(b) || 0), 0), 0);
     }
     if (ind.type === 'stock') return users.reduce((sum, u) => sum + (Number(alloc[u][m1]) || 0), 0);
-    if (scope.userId) return Number(alloc[users[0]][m1]);
-    return ind.target;
+    return ind.target; // percentages and levels: everyone is measured against the same target
   },
 
   targetUpTo(ctx, ind, scope, m) { return this.targetRange(ctx, ind, scope, 0, m); },

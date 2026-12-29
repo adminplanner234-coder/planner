@@ -48,6 +48,16 @@ function isOverdue(month) {
   return today() > dueDate(month);
 }
 
+/* The year is over and its December reports were due already. Until then, staff can still send the year's reports. */
+function reportingEnded() {
+  return currentMonthIndex() > 11 && isOverdue(11);
+}
+
+/* A report the admin sent back that isn't submitted again yet. It can be corrected even after the year has ended. */
+function isForCorrection(s) {
+  return !!s && (s.status === 'returned' || (s.status === 'draft' && !!s.reviewedAt));
+}
+
 /* Dates and times follow each person's choice in Settings > Display. */
 function datePrefs() {
   const p = typeof Prefs !== 'undefined' ? Prefs.current : {};

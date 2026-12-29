@@ -16,6 +16,7 @@ const ReviewPopup = {
       return `<tr><td>${MONTHS_LONG[m]}</td><td class="num">${fmtValue(ind, Calc.monthTarget(ctx, ind, scope, m))}</td><td class="num">${r ? fmtValue(ind, r.value) : '—'}</td><td>${UI.subChip(r ? r.status : 'missing')}</td></tr>`;
     }).join('');
     const waiting = s.status === 'submitted';
+    const hasNumber = s.value !== null && s.value !== undefined; // a draft can be saved without one
     const wrap = openModal({
       title: waiting ? 'Review report' : 'Report details',
       size: 'lg',
@@ -28,8 +29,8 @@ const ReviewPopup = {
         ${UI.statStrip([
           { label: 'Reported', value: fmtValue(ind, s.value) },
           { label: `${MONTHS[s.month]} target`, value: fmtValue(ind, t) },
-          { label: 'Variance', value: t !== null ? UI.variance(ind, s.value - t) : '—' },
-          { label: 'Of the month target', value: t ? fmtPct(s.value / t) : '—' },
+          { label: 'Variance', value: hasNumber && t !== null ? UI.variance(ind, s.value - t) : '—' },
+          { label: 'Of the month target', value: hasNumber && t ? fmtPct(s.value / t) : '—' },
         ])}
         <div class="review-cols">
           <div>

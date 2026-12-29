@@ -26,6 +26,9 @@ class ProfileController extends Controller
         if ($name === '') {
             throw new TrackerException('Enter your full name.');
         }
+        if (mb_strlen($name) > 255) {
+            throw new TrackerException('Use a shorter name.');
+        }
         $user = $request->user();
         // Every account of the same person gets the new name.
         User::query()->whereRaw('LOWER(email) = ?', [$user->personKey()])->update(['name' => $name]);

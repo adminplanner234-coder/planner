@@ -9,7 +9,7 @@ VIEWS['report'] = {
     const ctx = App.ctx; const user = App.user;
     const cur = currentMonthIndex();
     if (cur < 0) return UI.pageHead('Report accomplishments') + UI.empty('calendarPlus', `The ${CONFIG.planYear} plan hasn't started`, 'You can report January accomplishments once January begins.');
-    const ended = cur > 11; // a past year can be looked at, but not changed
+    const ended = reportingEnded(); // a past year can be looked at, but only the reports the admin returned can be changed
     const filter = (mode) => UI.periodFilter(ctx, { modes: [{ value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }], mode });
     if (params.view === 'year') return this.renderYear(ctx, user, ended, filter('year'));
     const maxM = Math.min(cur, 11);
@@ -33,19 +33,22 @@ VIEWS['report'] = {
     }).join('');
 
     const due = dueDate(month);
-    const dueLine = ended ? `These are your ${MONTHS_LONG[month]} ${CONFIG.planYear} reports. The year has ended, so they can't be changed.` : month < cur
+    const isLocked = (ind) => {
+      const s = Calc.reportFor(ctx, user.id, ind.id, month);
+      return ended ? !isForCorrection(s) : !!s && (s.status === 'approved' || s.status === 'submitted');
+    };
+    const lockedCount = inds.filter(({ ind }) => isLocked(ind)).length;
+    const openCount = inds.length - lockedCount;
+    const dueLine = ended ? `These are your ${MONTHS_LONG[month]} ${CONFIG.planYear} reports. The year has ended, so ${openCount ? 'only the ones the admin returned can be changed' : "they can't be changed"}.` : month < cur
       ? (isOverdue(month)
         ? `<span class="text-warn">${icon('alert', 16)}${MONTHS_LONG[month]} reports were due ${fmtDate(due)}.</span>`
         : `${MONTHS_LONG[month]} reports are due ${fmtDate(due)}.`)
       : `${MONTHS_LONG[month]} is still in progress. Reports are due ${fmtDate(due)}, and you can save drafts as you go.`;
 
-    const lockedCount = ended ? inds.length : inds.filter(({ ind }) => ['approved', 'submitted'].includes(Calc.reportStatus(ctx, user.id, ind.id, month))).length;
-    const openCount = inds.length - lockedCount;
-
     const rows = inds.map(({ ind, depth }) => {
       const s = Calc.reportFor(ctx, user.id, ind.id, month);
       const status = s ? s.status : (month < cur ? 'missing' : 'open');
-      const locked = ended || status === 'approved' || status === 'submitted';
+      const locked = isLocked(ind);
       const target = Calc.monthTarget(ctx, ind, scope, month);
       const shown = s && s.value !== null && s.value !== undefined ? (ind.type === 'percent' ? Math.round(s.value * 1000) / 10 : s.value) : '';
       const files = (s && s.attachments) || [];
@@ -86,7 +89,7 @@ VIEWS['report'] = {
             <thead><tr><th>Indicator</th><th class="num">${MONTHS[month]} target</th><th>Accomplished</th><th>Remarks</th><th>Proof</th><th>Status</th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          ${ended ? '' : `<div class="form-bar">
+          ${ended && !openCount ? '' : `<div class="form-bar">
             <span id="filled" class="muted"></span>
             <div class="form-bar-actions">
               <button type="button" class="btn btn-secondary" id="save-draft">Save draft</button>
@@ -158,12 +161,20 @@ VIEWS['report'] = {
       const list = files[tr.dataset.id];
       $('.files', tr).innerHTML = list.map((f, i) => UI.entryFile(f, i, true)).join('');
     };
+    let uploading = 0; // proof files on their way to the server
     const countFilled = () => {
+      if (uploading) { if ($('#filled', root)) $('#filled', root).textContent = `Uploading ${plural(uploading, 'proof file')}…`; return; }
       const open = $$('tbody tr:not(.is-locked)', form);
       const filled = open.filter((tr) => $('.val', tr).value.trim() !== '').length;
       if ($('#filled', root)) $('#filled', root).textContent = open.length ? `${filled} of ${open.length} open entries filled` : 'Everything for this month is submitted or approved.';
     };
     countFilled();
+    // Saving waits for the uploads, so a report is never sent without a proof file that was still on its way.
+    const uploads = (change) => {
+      uploading += change;
+      $$('.form-bar-actions button', form).forEach((b) => { b.disabled = uploading > 0; });
+      countFilled();
+    };
 
     form.addEventListener('input', (e) => { if (e.target.matches('.val, .remarks')) edited(); if (e.target.classList.contains('val')) { e.target.closest('td').classList.remove('is-invalid'); countFilled(); } });
     form.addEventListener('click', async (e) => {
@@ -193,11 +204,13 @@ VIEWS['report'] = {
       if (!fits.length) return;
       const notes = await UI.describeFiles(fits);
       if (!notes) return; // cancelled: nothing is attached
+      edited();
+      uploads(fits.length);
       for (const [i, f] of fits.entries()) {
-        try { files[tr.dataset.id].push(await api.uploadFile(f, notes[i])); edited(); }
+        try { files[tr.dataset.id].push(await api.uploadFile(f, notes[i])); renderFiles(tr); }
         catch (err) { toast(err.message, 'error'); }
+        uploads(-1);
       }
-      renderFiles(tr);
     }));
 
     if (!$('#save-draft', root)) { // a past year: look only

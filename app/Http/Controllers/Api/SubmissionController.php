@@ -22,19 +22,17 @@ class SubmissionController extends Controller
     /**
      * POST /api/submissions/batch { entries: [{indicatorId, month, value, remarks, attachments}], submit }
      * Saves an employee's monthly entries as drafts, or submits them for approval. A draft can have only
-     * remarks or proof so far (value: null).
+     * remarks or proof so far (value: null). Once the year's December reports were due, only reports the
+     * admin sent back can still be changed.
      */
     public function saveBatch(Request $request): JsonResponse
     {
         $user = $request->user();
         $plan = $this->tracker->needPlan();
-        $now = $this->tracker->thisYear();
-        if ($plan->year < $now) {
-            throw new TrackerException("The {$plan->year} plan has ended, so its reports can't be changed.");
-        }
-        if ($plan->year > $now) {
+        if ($plan->year > $this->tracker->thisYear()) {
             throw new TrackerException("The {$plan->year} plan hasn't started yet.");
         }
+        $ended = $this->tracker->reportingEnded($plan->year);
         $submit = $request->boolean('submit');
         $entries = (array) $request->input('entries', []);
         $types = Indicator::query()->where('plan_year', $plan->year)->pluck('type', 'id');
@@ -54,13 +52,16 @@ class SubmissionController extends Controller
             }
         }
 
-        $changed = DB::transaction(function () use ($entries, $plan, $user, $submit) {
+        $changed = DB::transaction(function () use ($entries, $plan, $user, $submit, $ended) {
             $changed = 0;
             foreach ($entries as $entry) {
                 $submission = Submission::query()->where('plan_year', $plan->year)->where('user_id', $user->id)
                     ->where('indicator_id', $entry['indicatorId'])->where('month', $entry['month'])->first();
                 if ($submission && in_array($submission->status, ['approved', 'submitted'], true)) {
                     continue; // locked
+                }
+                if ($ended && ! $submission?->isForCorrection()) {
+                    throw new TrackerException("The {$plan->year} plan has ended, so its reports can't be changed.");
                 }
                 $submission ??= new Submission([
                     'id' => $this->tracker->newId('s'),
@@ -100,6 +101,9 @@ class SubmissionController extends Controller
         if (! $submission || $submission->status !== 'submitted') {
             throw new TrackerException('Only reports that are waiting for approval can be withdrawn.');
         }
+        if ($submission->reviewed_at === null && $this->tracker->reportingEnded($plan->year)) {
+            throw new TrackerException("The {$plan->year} plan has ended, so this report can't be withdrawn. It couldn't be submitted again.");
+        }
         $submission->update(['status' => 'draft']);
         $this->tracker->notify($this->tracker->adminIds(), ['type' => 'withdrew', 'submissionId' => $submission->id, 'indicatorId' => $submission->indicator_id, 'month' => $submission->month]);
         $this->tracker->log('report.withdrew', $this->tracker->reportRefs($submission));
@@ -118,22 +122,26 @@ class SubmissionController extends Controller
             throw new TrackerException('Add a comment so the employee knows what to fix.');
         }
         $plan = $this->tracker->needPlan();
-        $changed = 0;
-        foreach ((array) $request->input('ids', []) as $id) {
-            $submission = Submission::query()->where('plan_year', $plan->year)->where('id', $id)->first();
-            if (! $submission || $submission->status !== 'submitted') {
-                continue;
+        $changed = DB::transaction(function () use ($request, $plan, $decision, $comment) {
+            $changed = 0;
+            foreach ((array) $request->input('ids', []) as $id) {
+                $submission = Submission::query()->where('plan_year', $plan->year)->where('id', $id)->first();
+                if (! $submission || $submission->status !== 'submitted') {
+                    continue;
+                }
+                $submission->update([
+                    'status' => $decision,
+                    'comment' => $comment,
+                    'reviewed_at' => $this->tracker->now(),
+                    'reviewer_id' => $request->user()->id,
+                ]);
+                $this->tracker->notify($submission->user_id, ['type' => $decision, 'submissionId' => $submission->id, 'indicatorId' => $submission->indicator_id, 'month' => $submission->month, 'comment' => $comment]);
+                $this->tracker->log('review.'.$decision, $this->tracker->reportRefs($submission) + ['comment' => $comment]);
+                $changed++;
             }
-            $submission->update([
-                'status' => $decision,
-                'comment' => $comment,
-                'reviewed_at' => $this->tracker->now(),
-                'reviewer_id' => $request->user()->id,
-            ]);
-            $this->tracker->notify($submission->user_id, ['type' => $decision, 'submissionId' => $submission->id, 'indicatorId' => $submission->indicator_id, 'month' => $submission->month, 'comment' => $comment]);
-            $this->tracker->log('review.'.$decision, $this->tracker->reportRefs($submission) + ['comment' => $comment]);
-            $changed++;
-        }
+
+            return $changed;
+        });
 
         return response()->json(['changed' => $changed]);
     }

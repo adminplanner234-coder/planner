@@ -8,6 +8,7 @@ use App\Models\ProofFile;
 use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class SubmissionControllerTest extends TestCase
@@ -176,5 +177,86 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('status', 'returned');
 
         $this->assertDatabaseHas('user_notifications', ['to_user_id' => $submission->user_id, 'type' => 'reopened']);
+    }
+
+    public function test_december_report_can_be_submitted_until_its_due_date_in_january(): void
+    {
+        config(['tracker.demo_today' => '2027-01-05']);
+        $indicator = $this->indicatorOfPlan(2026);
+
+        $this->submitReport(User::factory()->create(), $indicator, 11)->assertOk()->assertExactJson(['changed' => 1]);
+
+        $this->assertDatabaseHas('submissions', ['plan_year' => 2026, 'month' => 11, 'status' => 'submitted']);
+    }
+
+    public function test_december_report_is_refused_after_its_due_date_in_january(): void
+    {
+        config(['tracker.demo_today' => '2027-01-06']);
+        $indicator = $this->indicatorOfPlan(2026);
+
+        $this->submitReport(User::factory()->create(), $indicator, 11)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', "The 2026 plan has ended, so its reports can't be changed.");
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
+    public function test_returned_report_can_be_corrected_after_the_plan_year_has_ended(): void
+    {
+        $employee = User::factory()->create();
+        $indicator = $this->indicatorOfPlan(2026);
+        $submission = Submission::factory()->forIndicator($indicator)->create(['user_id' => $employee->id, 'month' => 11, 'value' => 5, 'status' => 'returned', 'reviewed_at' => now()]);
+
+        $this->submitReport($employee, $indicator, 11, submit: false)->assertOk();
+        $this->submitReport($employee, $indicator, 11)->assertOk()->assertExactJson(['changed' => 1]);
+
+        $this->assertSame('submitted', $submission->fresh()->status);
+        $this->assertSame(4.0, $submission->fresh()->value);
+    }
+
+    public function test_report_cannot_be_withdrawn_after_the_plan_year_has_ended(): void
+    {
+        $employee = User::factory()->create();
+        $submission = Submission::factory()->forIndicator($this->indicatorOfPlan(2026))->submitted()->create(['user_id' => $employee->id, 'month' => 11]);
+
+        $this->actingAs($employee)
+            ->withSession(['tracker.year' => 2026])
+            ->postJson(route('api.submissions.withdraw', $submission->id))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', "The 2026 plan has ended, so this report can't be withdrawn. It couldn't be submitted again.");
+
+        $this->assertSame('submitted', $submission->fresh()->status);
+    }
+
+    public function test_page_showing_another_plan_year_returns_409_and_saves_nothing(): void
+    {
+        $indicator = Indicator::factory()->create();
+        Plan::factory()->create(['year' => 2026]);
+
+        $this->actingAs(User::factory()->create())
+            ->withSession(['tracker.year' => 2027])
+            ->withHeader('X-Plan-Year', '2026')
+            ->postJson(route('api.submissions.batch'), [
+                'entries' => [['indicatorId' => $indicator->id, 'month' => 3, 'value' => 4, 'attachments' => []]],
+                'submit' => true,
+            ])->assertConflict()
+            ->assertJsonPath('message', 'Nothing was saved: this page shows the 2026 plan, but another tab switched to 2027. Pick 2026 again in that tab, then try again here.');
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
+    private function indicatorOfPlan(int $year): Indicator
+    {
+        return Indicator::factory()->create(['plan_year' => Plan::factory()->create(['year' => $year])->year]);
+    }
+
+    private function submitReport(User $employee, Indicator $indicator, int $month, bool $submit = true): TestResponse
+    {
+        return $this->actingAs($employee)
+            ->withSession(['tracker.year' => $indicator->plan_year])
+            ->postJson(route('api.submissions.batch'), [
+                'entries' => [['indicatorId' => $indicator->id, 'month' => $month, 'value' => 4, 'attachments' => []]],
+                'submit' => $submit,
+            ]);
     }
 }

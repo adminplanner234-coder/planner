@@ -34,6 +34,15 @@ class Submission extends Model
     }
 
     /**
+     * Whether the admin sent this report back and it hasn't been submitted again yet. It can be
+     * corrected even after its plan year has ended.
+     */
+    public function isForCorrection(): bool
+    {
+        return $this->status === 'returned' || ($this->status === 'draft' && $this->reviewed_at !== null);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toTracker(): array
