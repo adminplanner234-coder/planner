@@ -116,7 +116,7 @@ Usa ka assigned area = usa ka account, busa ang tawo nga daghan og area kay naay
 
 Gitago na ang demo accounts sa sign-in page (`TRACKER_DEMO_MODE=false`), pero naa gihapon sila sa database uban ang
 sample data, ug ang password nila kay `demo1234`:
-`rosariolim` (admin), `juandelacruzncTagbilaran` (NC Tagbilaran, SDD), `carlomendozaProvincialOffice` (Provincial Office, CPD), ug uban pa.
+`rosariolim` (admin), `juandelacruzncTagbilaran` (NC Tagbilaran, SDD), `carlomendozabpo` (BPO, CPD), ug uban pa.
 Makita ang tanang username sa **Users** screen.
 Kung tinuod na nga gamit, i-archive sila sa **Users** screen (ang **Archive** nga button). Mabalik ra sila, o mapapas gyud, didto sa **Archive** nga tab.
 

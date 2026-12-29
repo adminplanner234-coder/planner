@@ -50,12 +50,14 @@ return [
 
     'indicator_types' => ['count', 'amount', 'stock', 'percent', 'level'],
 
-    // Assigned areas in the Add user form: the provincial office, then a
-    // Negosyo Center (NC) for every town in Bohol. Add, rename or remove lines
-    // here. Admins can also type a new area in the form, and it stays in the
-    // list for the next account.
+    // Assigned areas in the Add user form: the provincial office (BPO), NC BOSS,
+    // NC BPO, then a Negosyo Center (NC) for every town in Bohol. Add, rename or
+    // remove lines here. Admins can also type a new area in the form, and it
+    // stays in the list for the next account.
     'assigned_areas' => [
-        'Provincial Office',
+        'BPO',
+        'NC BOSS',
+        'NC BPO',
         'NC Alburquerque',
         'NC Alicia',
         'NC Anda',

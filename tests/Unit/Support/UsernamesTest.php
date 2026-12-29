@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 class UsernamesTest extends TestCase
 {
     #[TestWith(['Maria Clara', 'NC Tubigon', 'mariaclarancTubigon'])]
+    #[TestWith(['Maria Clara', 'BPO', 'mariaclarabpo'])]
+    #[TestWith(['Maria Clara', 'NC BPO', 'mariaclarancbpo'])]
     #[TestWith(['Rosario Lim', '', 'rosariolim'])]
     #[TestWith(['José Peña Jr.', 'NC Pres. Carlos P. Garcia', 'josepenajrncPresCarlosPGarcia'])]
     #[TestWith(['', 'NC Tubigon', ''])]

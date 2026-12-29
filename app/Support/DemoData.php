@@ -33,12 +33,12 @@ class DemoData
         ['id' => 'u12', 'name' => 'Maria Santos', 'area' => 'NC Ubay', 'email' => 'maria.santos@demo.local', 'division' => 'SDD', 'role' => 'employee', 'active' => true],
         ['id' => 'u3', 'name' => 'Jose Reyes', 'area' => 'NC Jagna', 'email' => 'jose.reyes@demo.local', 'division' => 'SDD', 'role' => 'employee', 'active' => true],
         ['id' => 'u4', 'name' => 'Ana Villanueva', 'area' => 'NC Carmen', 'email' => 'ana.villanueva@demo.local', 'division' => 'SDD', 'role' => 'employee', 'active' => true],
-        ['id' => 'u5', 'name' => 'Carlo Mendoza', 'area' => 'Provincial Office', 'email' => 'carlo.mendoza@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
-        ['id' => 'u6', 'name' => 'Liza Fernandez', 'area' => 'Provincial Office', 'email' => 'liza.fernandez@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
-        ['id' => 'u7', 'name' => 'Ramon Bautista', 'area' => 'Provincial Office', 'email' => 'ramon.bautista@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
-        ['id' => 'u8', 'name' => 'Grace Aquino', 'area' => 'Provincial Office', 'email' => 'grace.aquino@demo.local', 'division' => 'FAD', 'role' => 'employee', 'active' => true],
-        ['id' => 'u9', 'name' => 'Paolo Garcia', 'area' => 'Provincial Office', 'email' => 'paolo.garcia@demo.local', 'division' => 'PMSU', 'role' => 'employee', 'active' => true],
-        ['id' => 'u10', 'name' => 'Kristine Ramos', 'area' => 'Provincial Office', 'email' => 'kristine.ramos@demo.local', 'division' => 'HR', 'role' => 'employee', 'active' => true],
+        ['id' => 'u5', 'name' => 'Carlo Mendoza', 'area' => 'BPO', 'email' => 'carlo.mendoza@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
+        ['id' => 'u6', 'name' => 'Liza Fernandez', 'area' => 'BPO', 'email' => 'liza.fernandez@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
+        ['id' => 'u7', 'name' => 'Ramon Bautista', 'area' => 'BPO', 'email' => 'ramon.bautista@demo.local', 'division' => 'CPD', 'role' => 'employee', 'active' => true],
+        ['id' => 'u8', 'name' => 'Grace Aquino', 'area' => 'BPO', 'email' => 'grace.aquino@demo.local', 'division' => 'FAD', 'role' => 'employee', 'active' => true],
+        ['id' => 'u9', 'name' => 'Paolo Garcia', 'area' => 'BPO', 'email' => 'paolo.garcia@demo.local', 'division' => 'PMSU', 'role' => 'employee', 'active' => true],
+        ['id' => 'u10', 'name' => 'Kristine Ramos', 'area' => 'BPO', 'email' => 'kristine.ramos@demo.local', 'division' => 'HR', 'role' => 'employee', 'active' => true],
     ];
 
     /**
