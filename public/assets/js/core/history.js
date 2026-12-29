@@ -27,7 +27,7 @@ const History = {
   describe(ctx, e) {
     const me = App.user.id;
     const r = e.refs || {};
-    const nameOf = (id, fallback) => (Calc.user(ctx, id) || {}).name || fallback || 'Someone';
+    const nameOf = (id, fallback) => (Calc.user(ctx, id) || {}).name || (ctx.deletedUsers || {})[id] || fallback || 'Someone';
     // Which of the person's assigned areas it was, as in "Maria Santos (NC Tubigon)".
     const areaOf = (id) => { const u = id !== me && Calc.user(ctx, id); return u && u.area ? ` (${esc(u.area)})` : ''; };
     const actor = e.userId === me ? 'You' : nameOf(e.userId);
@@ -68,6 +68,9 @@ const History = {
       case 'user.edited':      html = `${B(actor)} edited ${esc(whose)} account${area}`; note = e.detail; break;
       case 'user.password':    html = `${B(actor)} set a new password for ${B(whom)}${area}`; break;
       case 'user.credentials': html = `${B(actor)} emailed the sign-in details to ${B(whom)}${area}`; break;
+      case 'user.archived':    html = `${B(actor)} moved ${esc(whose)} account${area} to the Archive`; break;
+      case 'user.restored':    html = `${B(actor)} restored ${esc(whose)} account${area} from the Archive`; break;
+      case 'user.deleted':     html = `${B(actor)} permanently deleted the account of ${B(whom)}`; note = e.detail; break;
       case 'self.profile':     html = `${B(actor)} updated ${e.userId === me ? 'your' : 'their'} profile`; break;
       case 'self.password':    html = `${B(actor)} changed ${e.userId === me ? 'your' : 'their'} password`; break;
       case 'session.signin':   html = `${B(actor)} signed in`; break;
@@ -95,7 +98,7 @@ const History = {
       if (Calc.assignees(ctx, ind).includes(App.user.id)) return { label: 'Open indicator', run: () => UI.indicatorDetail(ctx, ind, { userId: App.user.id }, 'your own targets and reports') };
     }
     if (/^(activity|budget)\./.test(e.action) && r.aboutUserId === App.user.id) return { label: 'Open activities', run: () => App.go(pageUrl('activities')) };
-    if (admin && e.action.startsWith('user.')) return { label: 'Open users', run: () => App.go(pageUrl('users')) };
+    if (admin && e.action.startsWith('user.')) return { label: 'Open users', run: () => App.go(pageUrl(e.action === 'user.archived' ? 'users?view=archive' : 'users')) };
     if (admin && e.action.startsWith('plan.')) return { label: 'Open plan years', run: () => App.go(pageUrl('plans')) };
     return null;
   },

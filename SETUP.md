@@ -118,7 +118,7 @@ Gitago na ang demo accounts sa sign-in page (`TRACKER_DEMO_MODE=false`), pero na
 sample data, ug ang password nila kay `demo1234`:
 `rosariolim` (admin), `juandelacruzncTagbilaran` (NC Tagbilaran, SDD), `carlomendozaProvincialOffice` (Provincial Office, CPD), ug uban pa.
 Makita ang tanang username sa **Users** screen.
-Kung tinuod na nga gamit, i-turn off sila sa **Users** screen (i-edit ang account, dayon tangtangi ang check sa "Active").
+Kung tinuod na nga gamit, i-archive sila sa **Users** screen (ang **Archive** nga button). Mabalik ra sila, o mapapas gyud, didto sa **Archive** nga tab.
 
 ---
 
@@ -312,5 +312,5 @@ Kung `TRACKER_DEMO_MODE=true`, naa sad ang **Reset demo data** button sa top bar
 | `Unknown database 'action_planner'` | Wala pa nahimo ang database. Step 2 |
 | `Your PHP version (8.2.x) does not satisfy…` | Ang PHP sa XAMPP ang nagamit. Gamita ang system PHP: `/usr/bin/php artisan serve` |
 | `Failed to listen on 127.0.0.1:8000` | Gigamit na ang port. `php artisan serve --port=8010` |
-| Mo-balik sa sign-in page | Na-expire ang session o gi-turn off ang account. Sign in balik. |
+| Mo-balik sa sign-in page | Na-expire ang session o gi-archive ang account. Sign in balik. |
 | Wala nausab ang settings human sa pag-edit sa `.env` | `php artisan config:clear` |

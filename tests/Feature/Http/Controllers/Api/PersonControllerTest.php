@@ -171,6 +171,17 @@ class PersonControllerTest extends TestCase
         $this->assertDatabaseMissing('users', ['username' => 'learamosncUbay']);
     }
 
+    public function test_area_of_an_archived_account_says_that_it_is_in_the_archive(): void
+    {
+        User::factory()->inactive()->create(['name' => 'Lea Ramos', 'email' => 'lea.ramos@demo.local', 'area' => 'NC Ubay']);
+
+        $this->actingAs(User::factory()->admin()->create())->putJson(route('api.people.update'), $this->person([
+            $this->account('learamosncUbay', 'NC Ubay', 'ubay-pass-1'),
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', "Lea Ramos already has an account for NC Ubay. It's in the Archive, where you can restore or delete it.");
+    }
+
     public function test_admin_cannot_turn_off_their_own_account(): void
     {
         $admin = User::factory()->admin()->create(['username' => 'office.admin']);

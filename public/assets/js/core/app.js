@@ -370,7 +370,7 @@ const App = {
 
   /* One notification line: who did what, on which indicator, and when. */
   noteItem(n, ctx = App.ctx) {
-    const actor = Calc.user(ctx, n.actorId) || { name: 'Someone' };
+    const actor = Calc.user(ctx, n.actorId) || { name: (ctx.deletedUsers || {})[n.actorId] || 'Someone' };
     const ind = Calc.byId(ctx, n.indicatorId);
     const sub = ctx.submissions.find((s) => s.id === n.submissionId);
     const month = n.month !== undefined ? MONTHS_LONG[n.month] : '';

@@ -145,7 +145,7 @@ VIEWS['history'] = {
         const r = e.refs || {};
         const dt = new Date(e.at);
         return [`${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`, `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`,
-          accountLabel(Calc.user(ctx, e.userId) || { name: '' }), t.label, d.text, d.note || '', r.indicatorName || '',
+          accountLabel(Calc.user(ctx, e.userId) || { name: (ctx.deletedUsers || {})[e.userId] || '' }), t.label, d.text, d.note || '', r.indicatorName || '',
           r.month !== undefined && r.month !== null ? MONTHS_LONG[r.month] : ''];
       });
       downloadFile(`History ${CONFIG.planYear}.csv`, toCSV([['Date', 'Time', 'Person', 'Type', 'What happened', 'Details', 'Indicator', 'Report month'], ...rows]));

@@ -1,4 +1,4 @@
-{{-- Users: staff accounts: create, edit, turn off and send sign-in details.
+{{-- Users: staff accounts: create, edit, archive and send sign-in details.
      The page is drawn by its script (script.blade.php) inside the layout's <main>. --}}
 @extends('layouts.app')
 

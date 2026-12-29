@@ -102,7 +102,7 @@ VIEWS['allocation'] = {
     const p = accounts[0];
     const y = CONFIG.planYear;
     const only = accounts.length === 1 ? p : accounts.find((u) => u.id === params.area) || null;
-    const areaName = (u) => `${u.area || 'No area yet'}${u.active ? '' : ' (turned off)'}`;
+    const areaName = (u) => `${u.area || 'No area yet'}${u.active ? '' : ' (archived)'}`;
     const count = (u) => Calc.indicatorsForUser(ctx, u.id).length;
     const list = Calc.ordered(ctx, Calc.reportable(ctx).filter((ind) => (only ? [only] : accounts).some((u) => Calc.assignees(ctx, ind).includes(u.id))));
     const link = (ind) => `<a href="${hashWith('allocation', { ind: ind.id })}">${esc(ind.name.trim())}</a>`;

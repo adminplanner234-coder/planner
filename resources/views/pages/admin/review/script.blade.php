@@ -26,7 +26,8 @@ VIEWS['review'] = {
       });
     }
     // Newest first: by submission time while waiting, by review time once reviewed.
-    const when = (s) => String(f.tab === 'submitted' ? s.submittedAt : (s.reviewedAt || s.submittedAt));
+    // A returned report that was submitted again is waiting again, so its new submission time counts.
+    const when = (s) => String(s.status === 'submitted' ? s.submittedAt : (s.reviewedAt || s.submittedAt));
     return list.sort((a, b) => when(b).localeCompare(when(a)));
   },
 

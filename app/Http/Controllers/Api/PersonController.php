@@ -221,8 +221,9 @@ class PersonController extends Controller
         if ($rows->take($i)->contains(fn (array $row) => $this->same($row['area'], $area))) {
             throw $this->at($i, 'area', "{$area} is listed twice. Each area needs only one account.");
         }
-        if ($others->contains(fn (User $other) => $other->isAdmin() === $admin && $this->same($other->area, $area))) {
-            throw $this->at($i, 'area', $area !== '' ? "{$person['name']} already has an account for {$area}." : "{$person['name']} already has an admin account.");
+        $twin = $others->first(fn (User $other) => $other->isAdmin() === $admin && $this->same($other->area, $area));
+        if ($twin) {
+            throw $this->at($i, 'area', ($area !== '' ? "{$person['name']} already has an account for {$area}." : "{$person['name']} already has an admin account.").$this->inArchive($twin));
         }
     }
 
@@ -243,7 +244,7 @@ class PersonController extends Controller
         }
         $holder = User::findByUsername($username, $accounts->pluck('id')->all());
         if ($holder) {
-            throw $this->at($i, 'user', "{$holder->accountLabel()} already uses the username {$username}. Each account needs its own.");
+            throw $this->at($i, 'user', "{$holder->accountLabel()} already uses the username {$username}. Each account needs its own.".$this->inArchive($holder));
         }
         if ($rows->take($i)->contains(fn (array $earlier) => $this->same($earlier['username'], $username))) {
             throw $this->at($i, 'user', "The username {$username} is used twice here. Each area needs its own.");
@@ -321,7 +322,7 @@ class PersonController extends Controller
     }
 
     /**
-     * What changed on an account that hasn't been saved yet, for History: "name Ana Cruz → Ana Reyes; turned off".
+     * What changed on an account that hasn't been saved yet, for History: "name Ana Cruz → Ana Reyes; moved to the Archive".
      */
     private function changes(User $account): string
     {
@@ -332,7 +333,7 @@ class PersonController extends Controller
             }
         }
         if ($account->isDirty('active')) {
-            $changes[] = $account->active ? 'turned on' : 'turned off';
+            $changes[] = $account->active ? 'restored from the Archive' : 'moved to the Archive';
         }
 
         return implode('; ', $changes);
@@ -346,6 +347,11 @@ class PersonController extends Controller
     private function forArea(string $area): string
     {
         return $area !== '' ? " for {$area}" : '';
+    }
+
+    private function inArchive(User $account): string
+    {
+        return $account->active ? '' : " It's in the Archive, where you can restore or delete it.";
     }
 
     private function same(string $a, string $b): bool

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccountArchiveController;
 use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\AllocationController;
 use App\Http\Controllers\Api\ContextController;
@@ -109,6 +110,10 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/people', [PersonController::class, 'update'])->name('people.update');
             Route::get('/people/passwords', [PersonController::class, 'passwords'])->name('people.passwords');
             Route::post('/people/send-credentials', [PersonController::class, 'sendCredentials'])->name('people.credentials');
+            Route::post('/people/{id}/archive', [AccountArchiveController::class, 'store'])->name('people.archive');
+            Route::post('/people/{id}/restore', [AccountArchiveController::class, 'restore'])->name('people.restore');
+            Route::get('/people/{id}/records', [AccountArchiveController::class, 'show'])->name('people.records');
+            Route::delete('/people/{id}', [AccountArchiveController::class, 'destroy'])->name('people.destroy');
         });
     });
 });

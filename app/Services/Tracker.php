@@ -365,6 +365,7 @@ class Tracker
             'noPlan' => ! $plan,
             'years' => $this->yearList($user),
             'users' => $this->users($user),
+            'deletedUsers' => $this->deletedUsers(),
             'indicators' => $plan ? $plan->indicators()->get()->map->toTracker()->all() : [],
             'allocations' => $plan ? $this->allocations($plan) : new \stdClass,
             'submissions' => $plan ? $plan->submissions()->get()->map->toTracker()->all() : [],
@@ -392,6 +393,16 @@ class Tracker
             ->map(fn (User $user) => $viewer->isAdmin() || $user->is($viewer)
                 ? $user->toTracker()
                 : Arr::only($user->toTracker(), ['id', 'name', 'area', 'division', 'role', 'active']))
+            ->all();
+    }
+
+    /**
+     * The names of accounts that were deleted for good, as { userId: name }, for the History they left behind.
+     */
+    public function deletedUsers(): \stdClass
+    {
+        return (object) AuditLog::query()->where('action', 'user.deleted')->pluck('refs')
+            ->mapWithKeys(fn (array $refs) => [$refs['aboutUserId'] => $refs['aboutName']])
             ->all();
     }
 

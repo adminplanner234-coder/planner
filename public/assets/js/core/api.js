@@ -151,6 +151,12 @@ const api = (() => {
       passwords: Object.fromEntries(accounts.filter((u) => u.password).map((u) => [u.id, u.password])),
     }),
 
+    // The Archive: accounts that can't sign in, but whose records are kept until they're deleted for good.
+    archiveAccount: (id) => post(`people/${encodeURIComponent(id)}/archive`),
+    restoreAccount: (id) => post(`people/${encodeURIComponent(id)}/restore`),
+    accountRecords: (id) => get(`people/${encodeURIComponent(id)}/records`),
+    deleteAccount: (id) => send('DELETE', `people/${encodeURIComponent(id)}`),
+
     /* ---------------- Demo data ---------------- */
 
     resetDemo: () => post('demo/reset'),

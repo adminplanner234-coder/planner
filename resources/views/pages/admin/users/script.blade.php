@@ -5,33 +5,46 @@
 /* ---------------------------------------------------------------- */
 VIEWS['users'] = {
   title: 'Users',
-  render() {
+  /* Two tabs: the accounts in use, and the Archive (?view=archive) with the ones that can't sign in anymore. */
+  render(params) {
     const ctx = App.ctx;
-    const users = ctx.users.slice().sort((a, b) => (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1) || a.division.localeCompare(b.division)
+    const archive = params.view === 'archive';
+    const users = ctx.users.filter((u) => u.active !== archive).sort((a, b) => (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1) || a.division.localeCompare(b.division)
       || a.name.localeCompare(b.name) || personKey(a).localeCompare(personKey(b)) || a.area.localeCompare(b.area));
     const to = (u, area) => hashWith('allocation', { view: 'people', person: u.id, area: area ? u.id : '' });
     return `
-      ${UI.pageHead('Users', 'Each assigned area has its own username and password, so its data stays separate. Select a name to see where they\'re assigned and what\'s allocated to them.',
+      ${UI.pageHead('Users', archive
+        ? 'Archived accounts can\'t sign in, but their reports and targets stay in the plans. Restore an account to use it again, or delete it permanently.'
+        : 'Each assigned area has its own username and password, so its data stays separate. Select a name to see where they\'re assigned and what\'s allocated to them.',
         `<button type="button" class="btn btn-primary" id="add-user">${icon('plus', 16)}Add user</button>`)}
       <section class="panel">
-        <div class="panel-head"><div class="toolbar">
+        <div class="panel-head">
+          <div id="u-view">${UI.segmented('Show', [
+            { value: 'users', label: 'Users', count: ctx.users.filter((u) => u.active).length },
+            { value: 'archive', label: 'Archive', count: ctx.users.filter((u) => !u.active).length },
+          ], archive ? 'archive' : 'users')}</div>
+          <div class="toolbar">
           <label class="search">${icon('search', 16)}<input id="q" type="search" placeholder="Search name, area or username" aria-label="Search users"></label>
           <label class="field-inline">Division ${UI.select('f-div', divisionOptions(), 'all')}</label>
         </div></div>
-        <div class="table-wrap"><table class="table table-hover table-users">
-          <thead><tr><th>Name</th><th>Username</th><th>Assigned area</th><th>Division</th><th>Role</th><th class="num">Indicators</th><th>Account</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        ${users.length ? '' : UI.empty('archive', 'The Archive is empty', 'When someone leaves or changes areas, archive their account on the Users tab.')}
+        <div class="table-wrap" ${users.length ? '' : 'hidden'}><table class="table table-hover table-users ${archive ? 'table-fit' : ''}">
+          <thead><tr><th>Name</th><th>Username</th><th>Assigned area</th><th>Division</th><th>Role</th><th class="num">Indicators</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>${users.map((u) => {
             const admin = u.role === 'admin';
             return `
-            <tr data-name="${esc([u.name, u.email, u.area, u.username].join(' ').toLowerCase())}" data-div="${esc(u.division)}" data-person="${esc(`${u.role} ${personKey(u)}`)}" class="${u.active ? '' : 'is-off'}">
+            <tr data-name="${esc([u.name, u.email, u.area, u.username].join(' ').toLowerCase())}" data-div="${esc(u.division)}" data-person="${esc(`${u.role} ${personKey(u)}`)}">
               <td><span class="person">${UI.avatar(u, 28)}<span>${admin ? esc(u.name) : `<a class="name-link" href="${to(u)}" title="See what's allocated to ${esc(u.name)}">${esc(u.name)}</a>`}<span class="muted small block">${esc(u.email)}</span></span></span></td>
               <td>${esc(u.username)}</td>
               <td class="nowrap">${admin ? '<span class="muted">All areas</span>' : u.area ? `<a class="name-link" href="${to(u, true)}" aria-label="${esc(accountLabel(u))}: see the monthly targets">${esc(u.area)}</a>` : `<span class="text-warn">${icon('alert', 15)}Not set yet</span>`}</td>
               <td>${esc(u.division)}</td>
               <td>${admin ? '<span class="tag tag-strong">Admin</span>' : 'Employee'}</td>
               <td class="num">${admin ? '<span class="muted">All</span>' : Calc.indicatorsForUser(ctx, u.id).length}</td>
-              <td>${u.active ? 'Active' : '<span class="muted">Turned off</span>'}</td>
-              <td class="actions"><button type="button" class="btn btn-ghost btn-small" data-edit="${u.id}" aria-label="Edit ${esc(u.name)}">${icon('edit', 15)}Edit</button></td>
+              <td class="actions">${archive
+                ? `<button type="button" class="btn btn-ghost btn-small" data-restore="${u.id}" aria-label="Restore ${esc(accountLabel(u))}">${icon('undo', 15)}Restore</button>
+                   <button type="button" class="btn btn-ghost btn-small is-danger" data-delete="${u.id}" aria-label="Delete ${esc(accountLabel(u))} permanently">${icon('trash', 15)}Delete permanently</button>`
+                : `<button type="button" class="btn btn-ghost btn-small" data-edit="${u.id}" aria-label="Edit ${esc(u.name)}">${icon('edit', 15)}Edit</button>
+                   ${u.id === App.user.id ? '' : `<button type="button" class="btn btn-ghost btn-small" data-archive="${u.id}" aria-label="Archive ${esc(accountLabel(u))}">${icon('archive', 15)}Archive</button>`}`}</td>
             </tr>`; }).join('')}</tbody></table></div>
         <p class="filter-empty" hidden>No accounts match. Clear the search or pick another division.</p>
       </section>`;
@@ -51,12 +64,27 @@ VIEWS['users'] = {
         prev = tr;
       });
       if (prev) prev.classList.remove('has-more');
-      $('.filter-empty', root).hidden = !!prev;
+      $('.filter-empty', root).hidden = !!prev || !$$('tbody tr', root).length;
     };
     $('#q', root).addEventListener('input', apply);
     $('#f-div', root).addEventListener('change', apply);
     apply();
+    UI.bindSegmented($('#u-view', root), (v) => App.go(hashWith('users', { view: v === 'archive' ? 'archive' : '' })));
     $('#add-user', root).addEventListener('click', () => this.openForm([]));
+    // Archive, Restore and Delete permanently. The button waits for the answer, so nothing is sent twice.
+    const each = (name, run) => $$(`[data-${name}]`, root).forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await run(Calc.user(ctx, b.dataset[name])); }
+      catch (ex) { toast(ex.message, 'error'); }
+      b.disabled = false;
+    }));
+    each('archive', (u) => this.archive(u));
+    each('restore', async (u) => {
+      await api.restoreAccount(u.id);
+      toast(`${accountLabel(u)} can sign in again`);
+      App.refresh();
+    });
+    each('delete', (u) => this.deleteForever(u));
     $$('[data-edit]', root).forEach((b) => b.addEventListener('click', async () => {
       const u = Calc.user(ctx, b.dataset.edit);
       b.disabled = true; App.busy(true); // the form opens once the passwords are in
@@ -65,6 +93,47 @@ VIEWS['users'] = {
       } catch (ex) { toast(ex.message, 'error'); }
       b.disabled = false; App.busy(false);
     }));
+  },
+
+  async archive(u) {
+    const others = App.ctx.users.filter((x) => x.id !== u.id && x.active && x.role === u.role && personKey(x) === personKey(u)).map((x) => x.area).sort();
+    const ok = await confirmDialog({
+      title: 'Archive this account?',
+      message: `<strong>${esc(accountLabel(u))}</strong> won't be able to sign in. The reports and targets stay in the plans, and you can restore the account from the Archive.`
+        + (others.length ? `<br><br>Their ${others.length === 1 ? 'account' : 'accounts'} for ${esc(this.listed(others))} ${others.length === 1 ? 'stays' : 'stay'} active.` : ''),
+      confirmLabel: 'Archive',
+    });
+    if (!ok) return;
+    await api.archiveAccount(u.id);
+    toast(`${accountLabel(u)} moved to the Archive`);
+    App.refresh();
+  },
+
+  /* Deleting can't be undone and takes the person's reports out of every plan, so it first shows what would go. */
+  async deleteForever(u) {
+    const r = await api.accountRecords(u.id);
+    const parts = [
+      r.reports && plural(r.reports, 'report'), r.files && plural(r.files, 'proof file'),
+      r.indicators && `targets on ${plural(r.indicators, 'indicator')}`, r.activities && plural(r.activities, 'activity', 'activities'),
+    ].filter(Boolean);
+    const ok = await confirmDialog({
+      title: 'Delete this account permanently?',
+      message: `<strong>${esc(accountLabel(u))}</strong> will be deleted${parts.length
+        ? `, with everything in it: ${esc(this.listed(parts))}${r.years.length ? `, from the ${esc(this.listed(r.years.map(String)))} ${r.years.length === 1 ? 'plan' : 'plans'}` : ''}.` : '. It has no reports or targets.'}`
+        + (r.approved ? `<br><br><strong>The accomplishments in those plans will go down,</strong> because ${plural(r.approved, 'approved report')} won't count anymore. To keep them, leave the account in the Archive.` : '')
+        + "<br><br>This can't be undone.",
+      confirmLabel: 'Delete permanently',
+      danger: true,
+    });
+    if (!ok) return;
+    await api.deleteAccount(u.id);
+    toast(`${accountLabel(u)} was deleted permanently`);
+    App.refresh();
+  },
+
+  /* "NC Loon, NC Tubigon and NC Ubay" */
+  listed(items) {
+    return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items.join('');
   },
 
   /* Add or edit a person, with a line for each assigned area: username, area and password side by side.
@@ -146,7 +215,7 @@ VIEWS['users'] = {
       // This person's accounts that aren't in this form, found by email.
       const key = email.value.trim().toLowerCase();
       const theirs = key ? ctx.users.filter((x) => !ids.includes(x.id) && personKey(x) === key) : [];
-      const names = theirs.map((x) => x.area || (x.role === 'admin' ? 'all areas (admin)' : 'no area yet')).join(', ');
+      const names = theirs.map((x) => (x.area || (x.role === 'admin' ? 'all areas (admin)' : 'no area yet')) + (x.active ? '' : ' (in the Archive)')).join(', ');
       const note = $('#u-note', wrap);
       note.hidden = !theirs.length;
       note.innerHTML = theirs.length ? `${icon('info', 16)}<span>${esc(theirs[0].name)} already has ${theirs.length === 1 ? 'an account' : 'accounts'} for ${esc(names)}. ${isNew ? 'What you add here goes with those.' : 'A new name or email here changes those too.'}</span>` : '';
@@ -162,7 +231,7 @@ VIEWS['users'] = {
         ${UI.combo({ id: `acct-${n}-area`, label: 'Assigned area', value: acct && acct.area, valueLabel: acct && acct.area, placeholder: 'Choose an area', searchLabel: 'Search, or type a new area' })}
         <div class="field all-areas"><span>Assigned area</span><span class="ro">All areas</span></div>
         ${UI.passwordField({ id: `acct-${n}-pass`, label: 'Password', value: (acct && current[acct.id]) || '', show: !!(acct && current[acct.id]), generate: 'icon', autocomplete: 'new-password', placeholder: acct ? 'Not changed' : '' })}
-        ${acct ? `<label class="check" data-tip="Turned-off accounts can't sign in"><input type="checkbox" ${acct.active ? 'checked' : ''} ${acct.id === App.user.id ? 'disabled' : ''}>Active</label>`
+        ${acct ? `<label class="check" data-tip="Untick to move this account to the Archive, so it can't sign in"><input type="checkbox" ${acct.active ? 'checked' : ''} ${acct.id === App.user.id ? 'disabled' : ''}>Active</label>`
           : `<button type="button" class="icon-btn line-x" aria-label="Remove this line" data-tip="Remove">${icon('x', 16)}</button>`}`;
       box.append(el);
       const l = { el, saved: acct, current: (acct && current[acct.id]) || '', area: acct ? acct.area : '', auto: true, user: $('input', el), pass: $('.pw-wrap input', el), active: $('.check input', el) };
